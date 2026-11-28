@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TubeForge Studio — YouTube Downloader & Media Converter</title>
+  <meta name="description" content="Download YouTube videos and audio, trim clips, and convert local media across MP4, HEVC, WebM, MKV, GIF, MP3, WAV, FLAC, and Opus.">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main workspace</a>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <rect x="2" y="4" width="28" height="24" rx="7" fill="url(#tfGrad)"/>
+            <path d="M13 11.2L22 16L13 20.8V11.2Z" fill="#0B0F19"/>
+            <defs>
+              <linearGradient id="tfGrad" x1="2" y1="4" x2="30" y2="28" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38BDF8"/>
+                <stop offset="1" stop-color="#818CF8"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">TubeForge Studio</h1>
+          <p class="brand-subtitle">YouTube Downloader &amp; Media Conversion Workbench</p>
+        </div>
+      </div>
+
+      <div class="engine-status" aria-label="Backend engine status">
+        <span id="status-ytdlp" class="status-pill status-pill--loading">yt-dlp: checking...</span>
+        <span id="status-ffmpeg" class="status-pill status-pill--loading">FFmpeg: checking...</span>
+      </div>
+    </div>
+
+    <nav class="container nav-bar" aria-label="Workspace sections">
+      <div class="tablist" role="tablist" aria-label="Studio modes">
+        <button
+          id="tab-btn-downloader"
+          class="tab-btn is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-downloader"
+          data-tab="downloader"
+        >
+          YouTube Downloader
+        </button>
+        <button
+          id="tab-btn-converter"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-converter"
+          data-tab="converter"
+          tabindex="-1"
+        >
+          Media Converter
+        </button>
+        <button
+          id="tab-btn-library"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-library"
+          data-tab="library"
+          tabindex="-1"
+        >
+          Queue &amp; Library
+          <span id="library-count-badge" class="count-badge">0</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container main-shell">
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- TAB 1: YOUTUBE DOWNLOADER -->
+    <section
+      id="panel-downloader"
+      class="tab-panel is-active"
+      role="tabpanel"
+      aria-labelledby="tab-btn-downloader"
+    >
+      <div class="card card--hero">
+        <div class="card-header">
+          <div>
+            <h2>Download &amp; Convert from YouTube</h2>
+            <p class="muted">Inspect available stream resolutions, grab full video or extract studio audio, and trim clips on the fly.</p>
+          </div>
+        </div>
+
+        <form id="yt-inspect-form" class="url-form" novalidate>
+          <div class="url-input-group">
+            <label for="yt-url-input" class="sr-only">YouTube video URL</label>
+            <input
+              id="yt-url-input"
+              name="url"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              placeholder="Paste YouTube URL (e.g. https://www.youtube.com/watch?v=...)"
+              required
+            >
+            <button id="btn-paste-url" class="btn btn--ghost" type="button" title="Paste URL from clipboard">
+              Paste
+            </button>
+            <button id="btn-inspect-url" class="btn btn--secondary" type="submit">
+              Inspect Video
+            </button>
+          </div>
+          <p class="field-hint">
+            Supports <code>youtube.com/watch</code>, <code>youtu.be</code>, <code>youtube.com/shorts</code>, and <code>music.youtube.com</code>. Intended for personal and authorized downloads.
+          </p>
+        </form>
+
+        <div id="yt-preview-card" class="yt-preview is-hidden" aria-live="polite">
+          <div class="yt-preview-thumb-wrap">
+            <img id="yt-thumb" src="" alt="Video thumbnail preview">
+            <span id="yt-duration-badge" class="duration-badge">0:00</span>
+          </div>
+          <div class="yt-preview-meta">
+            <h3 id="yt-title" class="yt-title"></h3>
+            <div class="meta-pills">
+              <span id="yt-uploader" class="meta-pill"></span>
+              <span id="yt-views" class="meta-pill"></span>
+              <span id="yt-max-res" class="meta-pill meta-pill--accent"></span>
+            </div>
+            <p id="yt-description" class="yt-description"></p>
+          </div>
+        </div>
+      </div>
+
+      <form id="yt-download-form" class="card config-card">
+        <div class="config-header">
+          <h3>Output Configuration</h3>
+          <div class="segmented" role="radiogroup" aria-label="Download mode">
+            <label class="seg-option">
+              <input type="radio" name="yt-mode" value="video" checked>
+              <span>Video + Audio</span>
+            </label>
+            <label class="seg-option">
+              <input type="radio" name="yt-mode" value="audio">
+              <span>Audio Only</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field" id="yt-quality-group">
+            <label for="yt-quality">Max Video Resolution</label>
+            <select id="yt-quality" name="quality">
+              <option value="best">Best Available</option>
+              <option value="2160">2160p (4K UHD)</option>
+              <option value="1440">1440p (2K QHD)</option>
+              <option value="1080" selected>1080p (Full HD)</option>
+              <option value="720">720p (HD)</option>
+              <option value="480">480p (SD)</option>
+              <option value="360">360p</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="yt-format">Target Format</label>
+            <select id="yt-format" name="target_format"></select>
+          </div>
+
+          <div class="form-field" id="yt-preset-group">
+            <label for="yt-preset">Encoding Quality</label>
+            <select id="yt-preset" name="quality_preset">
+              <option value="high">High Quality</option>
+              <option value="balanced" selected>Balanced</option>
+              <option value="compact">Compact (Smaller)</option>
+            </select>
+          </div>
+
+          <div class="form-field" id="yt-bitrate-group">
+            <label for="yt-bitrate">Audio Bitrate</label>
+            <select id="yt-bitrate" name="audio_bitrate">
+              <option value="320k">320 kbps (Studio)</option>
+              <option value="256k">256 kbps (High)</option>
+              <option value="192k" selected>192 kbps (Standard)</option>
+              <option value="128k">128 kbps (Compact)</option>
+              <option value="96k">96 kbps (Voice)</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="yt-start">Trim Start (optional)</label>
+            <input id="yt-start" name="start_time" type="text" placeholder="e.g. 00:30 or 30">
+          </div>
+
+          <div class="form-field">
+            <label for="yt-end">Trim End (optional)</label>
+            <input id="yt-end" name="end_time" type="text" placeholder="e.g. 02:15 or 135">
+          </div>
+        </div>
+
+        <div id="yt-compat-row" class="toggle-row">
+          <label class="checkbox-label">
+            <input id="yt-compat-reencode" type="checkbox">
+            <span>Transcode to H.264 / AAC for universal device &amp; browser compatibility (slower than direct remux)</span>
+          </label>
+        </div>
+
+        <div class="action-bar">
+          <button id="btn-start-yt" class="btn btn--primary btn--lg" type="submit">
+            Start Download &amp; Convert
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TAB 2: MEDIA CONVERTER -->
+    <section
+      id="panel-converter"
+      class="tab-panel"
+      role="tabpanel"
+      aria-labelledby="tab-btn-converter"
+      hidden
+    >
+      <div class="converter-layout">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>1. Select Source Media</h2>
+              <p class="muted">Upload a local video or audio file, or choose a downloaded asset from your library.</p>
+            </div>
+          </div>
+
+          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload media file by clicking or dragging and dropping">
+            <input
+              id="file-upload-input"
+              class="sr-only"
+              type="file"
+              accept=".mp4,.mkv,.webm,.mov,.avi,.flv,.m4v,.wmv,.ts,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma"
+            >
+            <div class="drop-zone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <p class="drop-zone-title">Drop media file here or <span class="link-accent">browse device</span></p>
+            <p class="drop-zone-sub">MP4, MKV, WebM, MOV, AVI, MP3, WAV, FLAC, M4A, OGG, Opus</p>
+          </div>
+
+          <div id="upload-progress-wrap" class="upload-progress is-hidden" aria-live="polite">
+            <div class="progress-row">
+              <span id="upload-progress-label">Uploading...</span>
+              <span id="upload-progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="upload-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="form-field mt-md">
+            <label for="conv-source-select">Or pick from Workspace Library</label>
+            <select id="conv-source-select">
+              <option value="">-- Select an uploaded or downloaded file --</option>
+            </select>
+          </div>
+
+          <div id="source-probe-card" class="probe-card is-hidden" aria-live="polite">
+            <div class="probe-title-row">
+              <strong id="probe-filename"></strong>
+              <span id="probe-size" class="meta-pill"></span>
+            </div>
+            <dl class="probe-grid">
+              <div><dt>Duration</dt><dd id="probe-duration">-</dd></div>
+              <div><dt>Video Stream</dt><dd id="probe-video">-</dd></div>
+              <div><dt>Audio Stream</dt><dd id="probe-audio">-</dd></div>
+              <div><dt>Bitrate</dt><dd id="probe-bitrate">-</dd></div>
+            </dl>
+            <p id="probe-notice" class="probe-notice is-hidden"></p>
+          </div>
+        </div>
+
+        <form id="convert-form" class="card">
+          <div class="card-header">
+            <div>
+              <h2>2. Conversion Settings</h2>
+              <p class="muted">Transcode video containers, extract audio tracks, downscale resolution, trim clips, or build GIFs.</p>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-field form-field--full">
+              <label for="conv-format">Output Format</label>
+              <select id="conv-format" name="target_format"></select>
+              <p id="conv-format-desc" class="field-hint"></p>
+            </div>
+
+            <div class="form-field" id="conv-resolution-group">
+              <label for="conv-resolution">Target Resolution</label>
+              <select id="conv-resolution" name="resolution">
+                <option value="original" selected>Keep Original</option>
+                <option value="2160">2160p (4K)</option>
+                <option value="1440">1440p (2K)</option>
+                <option value="1080">1080p (Full HD)</option>
+                <option value="720">720p (HD)</option>
+                <option value="480">480p (SD)</option>
+                <option value="360">360p</option>
+              </select>
+            </div>
+
+            <div class="form-field" id="conv-preset-group">
+              <label for="conv-preset">Quality / Compression</label>
+              <select id="conv-preset" name="quality_preset">
+                <option value="high">High Quality</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="compact">Compact (Smallest)</option>
+              </select>
+            </div>
+
+            <div class="form-field" id="conv-bitrate-group">
+              <label for="conv-bitrate">Audio Bitrate</label>
+              <select id="conv-bitrate" name="audio_bitrate">
+                <option value="320k">320 kbps</option>
+                <option value="256k">256 kbps</option>
+                <option value="192k" selected>192 kbps</option>
+                <option value="128k">128 kbps</option>
+                <option value="96k">96 kbps</option>
+              </select>
+            </div>
+
+            <div class="form-field" id="conv-fps-group">
+              <label for="conv-fps">Frame Rate (FPS)</label>
+              <select id="conv-fps" name="fps">
+                <option value="">Keep Original</option>
+                <option value="60">60 fps</option>
+                <option value="30">30 fps</option>
+                <option value="24">24 fps</option>
+                <option value="15">15 fps (Ideal for GIF)</option>
+                <option value="10">10 fps (Light GIF)</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="conv-start">Trim Start (optional)</label>
+              <input id="conv-start" name="start_time" type="text" placeholder="e.g. 00:05">
+            </div>
+
+            <div class="form-field">
+              <label for="conv-end">Trim End (optional)</label>
+              <input id="conv-end" name="end_time" type="text" placeholder="e.g. 00:25">
+            </div>
+          </div>
+
+          <div id="conv-mute-row" class="toggle-row">
+            <label class="checkbox-label">
+              <input id="conv-mute" type="checkbox">
+              <span>Strip audio track (output silent video)</span>
+            </label>
+          </div>
+
+          <div class="action-bar">
+            <button id="btn-start-convert" class="btn btn--primary btn--lg" type="submit" disabled>
+              Convert Media
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: QUEUE & LIBRARY -->
+    <section
+      id="panel-library"
+      class="tab-panel"
+      role="tabpanel"
+      aria-labelledby="tab-btn-library"
+      hidden
+    >
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>All Jobs</h2>
+            <p class="muted">Monitor active downloads and conversions, cancel running tasks, or re-download outputs.</p>
+          </div>
+        </div>
+        <div id="all-jobs-list" class="jobs-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header card-header--wrap">
+          <div>
+            <h2>Media Library</h2>
+            <p class="muted">Files stored locally in the TubeForge workspace.</p>
+          </div>
+          <div class="filter-pills" role="group" aria-label="Filter library files">
+            <button class="filter-chip is-active" type="button" data-filter="all">All</button>
+            <button class="filter-chip" type="button" data-filter="download">Downloads</button>
+            <button class="filter-chip" type="button" data-filter="converted">Converted</button>
+            <button class="filter-chip" type="button" data-filter="upload">Uploads</button>
+          </div>
+        </div>
+        <div id="library-files-list" class="files-list"></div>
+      </div>
+    </section>
+
+    <!-- LIVE ACTIVITY STRIP (ALWAYS VISIBLE BELOW ACTIVE WORKSPACE) -->
+    <section id="live-activity-section" class="card activity-strip" aria-label="Recent activity">
+      <div class="activity-header">
+        <h3>Recent Activity</h3>
+        <button id="btn-view-all-jobs" class="btn btn--ghost btn--sm" type="button">
+          Open Queue &amp; Library
+        </button>
+      </div>
+      <div id="recent-jobs-list" class="jobs-list"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

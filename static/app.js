@@ -1,0 +1,811 @@
+// TubeForge Studio frontend client
+
+const state = {
+  profiles: [],
+  jobs: [],
+  files: [],
+  activeTab: "downloader",
+  libraryFilter: "all",
+  selectedFileId: "",
+  eventSources: new Map(),
+  pollTimers: new Map(),
+};
+
+const els = {
+  statusYtDlp: document.getElementById("status-ytdlp"),
+  statusFfmpeg: document.getElementById("status-ffmpeg"),
+  libraryBadge: document.getElementById("library-count-badge"),
+  toastRegion: document.getElementById("toast-region"),
+  tabButtons: Array.from(document.querySelectorAll('[role="tab"]')),
+  tabPanels: {
+    downloader: document.getElementById("panel-downloader"),
+    converter: document.getElementById("panel-converter"),
+    library: document.getElementById("panel-library"),
+  },
+  // YouTube downloader
+  ytInspectForm: document.getElementById("yt-inspect-form"),
+  ytUrlInput: document.getElementById("yt-url-input"),
+  btnPasteUrl: document.getElementById("btn-paste-url"),
+  btnInspectUrl: document.getElementById("btn-inspect-url"),
+  ytPreviewCard: document.getElementById("yt-preview-card"),
+  ytThumb: document.getElementById("yt-thumb"),
+  ytDurationBadge: document.getElementById("yt-duration-badge"),
+  ytTitle: document.getElementById("yt-title"),
+  ytUploader: document.getElementById("yt-uploader"),
+  ytViews: document.getElementById("yt-views"),
+  ytMaxRes: document.getElementById("yt-max-res"),
+  ytDescription: document.getElementById("yt-description"),
+  ytDownloadForm: document.getElementById("yt-download-form"),
+  ytModeRadios: Array.from(document.querySelectorAll('input[name="yt-mode"]')),
+  ytQualityGroup: document.getElementById("yt-quality-group"),
+  ytQuality: document.getElementById("yt-quality"),
+  ytFormat: document.getElementById("yt-format"),
+  ytPresetGroup: document.getElementById("yt-preset-group"),
+  ytPreset: document.getElementById("yt-preset"),
+  ytBitrateGroup: document.getElementById("yt-bitrate-group"),
+  ytBitrate: document.getElementById("yt-bitrate"),
+  ytStart: document.getElementById("yt-start"),
+  ytEnd: document.getElementById("yt-end"),
+  ytCompatRow: document.getElementById("yt-compat-row"),
+  ytCompatReencode: document.getElementById("yt-compat-reencode"),
+  btnStartYt: document.getElementById("btn-start-yt"),
+  // Converter
+  dropZone: document.getElementById("drop-zone"),
+  fileUploadInput: document.getElementById("file-upload-input"),
+  uploadProgressWrap: document.getElementById("upload-progress-wrap"),
+  uploadProgressLabel: document.getElementById("upload-progress-label"),
+  uploadProgressPct: document.getElementById("upload-progress-pct"),
+  uploadProgressFill: document.getElementById("upload-progress-fill"),
+  convSourceSelect: document.getElementById("conv-source-select"),
+  sourceProbeCard: document.getElementById("source-probe-card"),
+  probeFilename: document.getElementById("probe-filename"),
+  probeSize: document.getElementById("probe-size"),
+  probeDuration: document.getElementById("probe-duration"),
+  probeVideo: document.getElementById("probe-video"),
+  probeAudio: document.getElementById("probe-audio"),
+  probeBitrate: document.getElementById("probe-bitrate"),
+  probeNotice: document.getElementById("probe-notice"),
+  convertForm: document.getElementById("convert-form"),
+  convFormat: document.getElementById("conv-format"),
+  convFormatDesc: document.getElementById("conv-format-desc"),
+  convResolutionGroup: document.getElementById("conv-resolution-group"),
+  convResolution: document.getElementById("conv-resolution"),
+  convPresetGroup: document.getElementById("conv-preset-group"),
+  convPreset: document.getElementById("conv-preset"),
+  convBitrateGroup: document.getElementById("conv-bitrate-group"),
+  convBitrate: document.getElementById("conv-bitrate"),
+  convFpsGroup: document.getElementById("conv-fps-group"),
+  convFps: document.getElementById("conv-fps"),
+  convStart: document.getElementById("conv-start"),
+  convEnd: document.getElementById("conv-end"),
+  convMuteRow: document.getElementById("conv-mute-row"),
+  convMute: document.getElementById("conv-mute"),
+  btnStartConvert: document.getElementById("btn-start-convert"),
+  // Queue & Library
+  recentJobsList: document.getElementById("recent-jobs-list"),
+  allJobsList: document.getElementById("all-jobs-list"),
+  libraryFilesList: document.getElementById("library-files-list"),
+  filterChips: Array.from(document.querySelectorAll(".filter-chip")),
+  btnViewAllJobs: document.getElementById("btn-view-all-jobs"),
+  liveActivitySection: document.getElementById("live-activity-section"),
+};
+
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatBytes(bytes) {
+  if (bytes == null || Number.isNaN(bytes)) return "-";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let val = bytes / 1024;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  return `${val.toFixed(val >= 100 ? 0 : 1)} ${units[idx]}`;
+}
+
+function showToast(message, type = "info") {
+  const toast = document.createElement("div");
+  toast.className = `toast toast--${type}`;
+  toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "btn btn--ghost btn--sm";
+  closeBtn.textContent = "Dismiss";
+  closeBtn.addEventListener("click", () => toast.remove());
+  toast.appendChild(closeBtn);
+  els.toastRegion.prepend(toast);
+  setTimeout(() => toast.remove(), 7000);
+}
+
+async function apiFetch(url, options = {}) {
+  const response = await fetch(url, options);
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json") ? await response.json() : await response.text();
+  if (!response.ok) {
+    const detail = typeof data === "object" && data?.detail ? data.detail : String(data || response.statusText);
+    throw new Error(detail);
+  }
+  return data;
+}
+
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  els.tabButtons.forEach((btn) => {
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+    btn.tabIndex = active ? 0 : -1;
+  });
+
+  Object.entries(els.tabPanels).forEach(([key, panel]) => {
+    const active = key === tabName;
+    panel.classList.toggle("is-active", active);
+    panel.hidden = !active;
+  });
+
+  els.liveActivitySection.classList.toggle("is-hidden", tabName === "library");
+}
+
+function populateYouTubeFormats() {
+  const mode = els.ytModeRadios.find((r) => r.checked)?.value || "video";
+  const matching = state.profiles.filter((p) => (mode === "audio" ? p.kind === "audio" : p.kind !== "audio"));
+
+  const previous = els.ytFormat.value;
+  els.ytFormat.innerHTML = matching
+    .map((p) => `<option value="${escapeHtml(p.key)}">${escapeHtml(p.label)}</option>`)
+    .join("");
+
+  if (matching.some((p) => p.key === previous)) {
+    els.ytFormat.value = previous;
+  } else {
+    els.ytFormat.value = mode === "audio" ? "mp3" : "mp4";
+  }
+
+  els.ytQualityGroup.classList.toggle("is-hidden", mode === "audio");
+  els.ytCompatRow.classList.toggle("is-hidden", mode === "audio");
+  syncYouTubeFormatControls();
+}
+
+function syncYouTubeFormatControls() {
+  const profile = state.profiles.find((p) => p.key === els.ytFormat.value);
+  const mode = els.ytModeRadios.find((r) => r.checked)?.value || "video";
+  const showBitrate = Boolean(profile?.supports_audio_bitrate);
+  els.ytBitrateGroup.classList.toggle("is-hidden", !showBitrate);
+  els.ytPresetGroup.classList.toggle("is-hidden", mode === "audio" || els.ytFormat.value === "gif");
+}
+
+function populateConverterFormats(probe = null) {
+  const audioOnlySource = Boolean(probe && !probe.video_codec);
+  const noAudioSource = Boolean(probe && !probe.audio_codec);
+
+  const previous = els.convFormat.value;
+  const groups = [
+    { label: "Video Formats", items: state.profiles.filter((p) => p.kind === "video") },
+    { label: "Animation", items: state.profiles.filter((p) => p.kind === "animation") },
+    { label: "Audio Extraction / Formats", items: state.profiles.filter((p) => p.kind === "audio") },
+  ];
+
+  els.convFormat.innerHTML = groups
+    .map((g) => {
+      const options = g.items
+        .map((p) => {
+          const disabled = (audioOnlySource && p.kind !== "audio") || (noAudioSource && p.kind === "audio");
+          return `<option value="${escapeHtml(p.key)}" ${disabled ? "disabled" : ""}>${escapeHtml(p.label)}</option>`;
+        })
+        .join("");
+      return `<optgroup label="${escapeHtml(g.label)}">${options}</optgroup>`;
+    })
+    .join("");
+
+  const enabledOptions = Array.from(els.convFormat.options).filter((o) => !o.disabled);
+  if (enabledOptions.some((o) => o.value === previous)) {
+    els.convFormat.value = previous;
+  } else if (enabledOptions.length > 0) {
+    els.convFormat.value = audioOnlySource ? "mp3" : enabledOptions[0].value;
+  }
+
+  syncConverterControls();
+}
+
+function syncConverterControls() {
+  const profile = state.profiles.find((p) => p.key === els.convFormat.value);
+  if (!profile) return;
+
+  els.convFormatDesc.textContent = profile.description;
+  const isAudio = profile.kind === "audio";
+  const isGif = profile.kind === "animation";
+
+  els.convResolutionGroup.classList.toggle("is-hidden", !profile.supports_resolution);
+  els.convPresetGroup.classList.toggle("is-hidden", isAudio || isGif);
+  els.convFpsGroup.classList.toggle("is-hidden", isAudio);
+  els.convMuteRow.classList.toggle("is-hidden", isAudio || isGif);
+  els.convBitrateGroup.classList.toggle("is-hidden", !profile.supports_audio_bitrate || els.convMute.checked);
+}
+
+function renderJobCard(job) {
+  const isTerminal = ["completed", "failed", "cancelled"].includes(job.status);
+  const badgeClass =
+    job.status === "completed"
+      ? "badge--completed"
+      : job.status === "failed"
+        ? "badge--failed"
+        : job.status === "cancelled"
+          ? "badge--cancelled"
+          : "badge--active";
+
+  const fillClass =
+    job.status === "completed"
+      ? "progress-fill--done"
+      : job.status === "failed"
+        ? "progress-fill--error"
+        : "";
+
+  const metaParts = [job.stage_label];
+  if (job.speed) metaParts.push(job.speed);
+  if (job.eta) metaParts.push(`ETA ${job.eta}`);
+  if (job.status === "completed" && job.output_size_bytes != null) {
+    if (job.source_size_bytes) {
+      const pctDiff = Math.round(((job.output_size_bytes - job.source_size_bytes) / job.source_size_bytes) * 100);
+      const sign = pctDiff > 0 ? "+" : "";
+      metaParts.push(`${formatBytes(job.source_size_bytes)} -> ${formatBytes(job.output_size_bytes)} (${sign}${pctDiff}%)`);
+    } else {
+      metaParts.push(formatBytes(job.output_size_bytes));
+    }
+  }
+  if (job.error) metaParts.push(job.error);
+
+  const thumbHtml = job.thumbnail
+    ? `<img class="job-thumb" src="${escapeHtml(job.thumbnail)}" alt="">`
+    : "";
+
+  let actionsHtml = "";
+  if (!isTerminal) {
+    actionsHtml = `<button class="btn btn--danger btn--sm" type="button" data-action="cancel-job" data-job-id="${escapeHtml(job.job_id)}">Cancel</button>`;
+  } else {
+    if (job.status === "completed" && job.output_file_id) {
+      actionsHtml += `<a class="btn btn--secondary btn--sm" href="/api/media/files/${encodeURIComponent(job.output_file_id)}/download">Save File</a>`;
+      actionsHtml += `<button class="btn btn--ghost btn--sm" type="button" data-action="convert-file" data-file-id="${escapeHtml(job.output_file_id)}">Convert</button>`;
+    }
+    actionsHtml += `<button class="btn btn--ghost btn--sm" type="button" data-action="delete-job" data-job-id="${escapeHtml(job.job_id)}">Dismiss</button>`;
+  }
+
+  return `
+    <article class="job-item" data-job-id="${escapeHtml(job.job_id)}">
+      <div class="job-top">
+        <div class="job-title-wrap">
+          ${thumbHtml}
+          <div style="min-width:0">
+            <p class="job-title">${escapeHtml(job.title)}</p>
+            <p class="job-sub">${escapeHtml(metaParts.join(" · "))}</p>
+          </div>
+        </div>
+        <div class="job-actions">
+          <span class="badge ${badgeClass}">${escapeHtml(job.status)}</span>
+          ${actionsHtml}
+        </div>
+      </div>
+      <div>
+        <div class="progress-row">
+          <span>${escapeHtml(job.target_format.toUpperCase())}</span>
+          <span>${Math.round(job.progress || 0)}%</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(job.progress || 0)}">
+          <div class="progress-fill ${fillClass}" style="width: ${Math.min(100, Math.max(0, job.progress || 0))}%"></div>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderJobs() {
+  if (state.jobs.length === 0) {
+    const empty = `<div class="empty-state">No download or conversion jobs yet. Start one above to monitor live progress.</div>`;
+    els.recentJobsList.innerHTML = empty;
+    els.allJobsList.innerHTML = empty;
+  } else {
+    els.recentJobsList.innerHTML = state.jobs.slice(0, 4).map(renderJobCard).join("");
+    els.allJobsList.innerHTML = state.jobs.map(renderJobCard).join("");
+  }
+
+  const activeCount = state.jobs.filter((j) => !["completed", "failed", "cancelled"].includes(j.status)).length;
+  els.libraryBadge.textContent = String(activeCount > 0 ? activeCount : state.files.length);
+}
+
+function renderFiles() {
+  // Update converter source dropdown
+  const prevSelected = state.selectedFileId || els.convSourceSelect.value;
+  els.convSourceSelect.innerHTML =
+    `<option value="">-- Select an uploaded or downloaded file --</option>` +
+    state.files
+      .map(
+        (f) =>
+          `<option value="${escapeHtml(f.file_id)}">[${escapeHtml(f.source.toUpperCase())}] ${escapeHtml(f.filename)} (${escapeHtml(formatBytes(f.size_bytes))})</option>`
+      )
+      .join("");
+  if (state.files.some((f) => f.file_id === prevSelected)) {
+    els.convSourceSelect.value = prevSelected;
+  } else if (state.selectedFileId) {
+    state.selectedFileId = "";
+    els.sourceProbeCard.classList.add("is-hidden");
+    els.btnStartConvert.disabled = true;
+  }
+
+  const filtered =
+    state.libraryFilter === "all"
+      ? state.files
+      : state.files.filter((f) => f.source === state.libraryFilter);
+
+  if (filtered.length === 0) {
+    els.libraryFilesList.innerHTML = `<div class="empty-state">No saved media files match this filter.</div>`;
+  } else {
+    els.libraryFilesList.innerHTML = filtered
+      .map((f) => {
+        const probeSummary = [];
+        if (f.probe?.duration_string) probeSummary.push(f.probe.duration_string);
+        if (f.probe?.width && f.probe?.height) probeSummary.push(`${f.probe.width}x${f.probe.height}`);
+        if (f.probe?.video_codec) probeSummary.push(f.probe.video_codec);
+        if (f.probe?.audio_codec) probeSummary.push(f.probe.audio_codec);
+        probeSummary.push(formatBytes(f.size_bytes));
+        return `
+          <article class="file-item">
+            <div class="file-top">
+              <div style="min-width:0; flex: 1 1 260px">
+                <p class="job-title">${escapeHtml(f.filename)}</p>
+                <p class="job-sub">${escapeHtml(f.source.toUpperCase())} · ${escapeHtml(probeSummary.join(" · "))}</p>
+              </div>
+              <div class="file-actions">
+                <a class="btn btn--secondary btn--sm" href="/api/media/files/${encodeURIComponent(f.file_id)}/download">Download</a>
+                <button class="btn btn--ghost btn--sm" type="button" data-action="convert-file" data-file-id="${escapeHtml(f.file_id)}">Convert</button>
+                <button class="btn btn--danger btn--sm" type="button" data-action="delete-file" data-file-id="${escapeHtml(f.file_id)}">Delete</button>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  const activeCount = state.jobs.filter((j) => !["completed", "failed", "cancelled"].includes(j.status)).length;
+  els.libraryBadge.textContent = String(activeCount > 0 ? activeCount : state.files.length);
+}
+
+function upsertJob(job) {
+  const idx = state.jobs.findIndex((j) => j.job_id === job.job_id);
+  if (idx >= 0) {
+    state.jobs[idx] = job;
+  } else {
+    state.jobs.unshift(job);
+  }
+  renderJobs();
+}
+
+function stopTrackingJob(jobId) {
+  const es = state.eventSources.get(jobId);
+  if (es) {
+    es.close();
+    state.eventSources.delete(jobId);
+  }
+  const timer = state.pollTimers.get(jobId);
+  if (timer) {
+    clearInterval(timer);
+    state.pollTimers.delete(jobId);
+  }
+}
+
+function trackJob(jobId) {
+  if (state.eventSources.has(jobId)) return;
+
+  const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
+  state.eventSources.set(jobId, es);
+
+  es.onmessage = async (event) => {
+    try {
+      const updated = JSON.parse(event.data);
+      upsertJob(updated);
+      if (["completed", "failed", "cancelled"].includes(updated.status)) {
+        stopTrackingJob(jobId);
+        await refreshFiles();
+        if (updated.status === "completed") {
+          showToast(`Finished: ${updated.output_filename || updated.title}`, "success");
+        } else if (updated.status === "failed") {
+          showToast(`Job failed: ${updated.error || "Unknown error"}`, "error");
+        }
+      }
+    } catch {
+      // Ignore malformed SSE payloads
+    }
+  };
+
+  es.onerror = () => {
+    es.close();
+    state.eventSources.delete(jobId);
+    if (!state.pollTimers.has(jobId)) {
+      const timer = setInterval(async () => {
+        try {
+          const job = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+          upsertJob(job);
+          if (["completed", "failed", "cancelled"].includes(job.status)) {
+            stopTrackingJob(jobId);
+            await refreshFiles();
+          }
+        } catch {
+          stopTrackingJob(jobId);
+        }
+      }, 1500);
+      state.pollTimers.set(jobId, timer);
+    }
+  };
+}
+
+async function refreshJobs() {
+  state.jobs = await apiFetch("/api/jobs");
+  renderJobs();
+  state.jobs
+    .filter((j) => !["completed", "failed", "cancelled"].includes(j.status))
+    .forEach((j) => trackJob(j.job_id));
+}
+
+async function refreshFiles() {
+  state.files = await apiFetch("/api/media/files");
+  renderFiles();
+}
+
+async function selectSourceFile(fileId) {
+  state.selectedFileId = fileId;
+  els.convSourceSelect.value = fileId;
+
+  if (!fileId) {
+    els.sourceProbeCard.classList.add("is-hidden");
+    els.btnStartConvert.disabled = true;
+    populateConverterFormats(null);
+    return;
+  }
+
+  try {
+    const probe = await apiFetch(`/api/media/files/${encodeURIComponent(fileId)}/probe`);
+    els.probeFilename.textContent = probe.filename;
+    els.probeSize.textContent = formatBytes(probe.size_bytes);
+    els.probeDuration.textContent = probe.duration_string || "Unknown";
+    els.probeVideo.textContent = probe.video_codec
+      ? `${probe.video_codec}${probe.width && probe.height ? ` (${probe.width}x${probe.height})` : ""}${probe.fps ? ` @ ${probe.fps}fps` : ""}`
+      : "None (Audio only)";
+    els.probeAudio.textContent = probe.audio_codec
+      ? `${probe.audio_codec}${probe.sample_rate ? ` · ${probe.sample_rate} Hz` : ""}${probe.channels ? ` · ${probe.channels}` : ""}`
+      : "None (Silent video)";
+    els.probeBitrate.textContent = probe.bitrate_kbps ? `${probe.bitrate_kbps} kb/s` : "Variable";
+
+    if (!probe.video_codec) {
+      els.probeNotice.textContent = "Audio-only source detected: video output formats are disabled.";
+      els.probeNotice.classList.remove("is-hidden");
+    } else if (!probe.audio_codec) {
+      els.probeNotice.textContent = "No audio stream detected: audio extraction formats are disabled.";
+      els.probeNotice.classList.remove("is-hidden");
+    } else {
+      els.probeNotice.classList.add("is-hidden");
+    }
+
+    els.sourceProbeCard.classList.remove("is-hidden");
+    els.btnStartConvert.disabled = false;
+    populateConverterFormats(probe);
+  } catch (err) {
+    showToast(err.message, "error");
+    els.btnStartConvert.disabled = true;
+  }
+}
+
+function uploadMediaFile(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  els.uploadProgressWrap.classList.remove("is-hidden");
+  els.uploadProgressLabel.textContent = `Uploading ${file.name}...`;
+  els.uploadProgressPct.textContent = "0%";
+  els.uploadProgressFill.style.width = "0%";
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/media/upload");
+
+  xhr.upload.onprogress = (evt) => {
+    if (evt.lengthComputable) {
+      const pct = Math.round((evt.loaded / evt.total) * 100);
+      els.uploadProgressPct.textContent = `${pct}%`;
+      els.uploadProgressFill.style.width = `${pct}%`;
+      if (pct === 100) {
+        els.uploadProgressLabel.textContent = "Probing media streams...";
+      }
+    }
+  };
+
+  xhr.onload = async () => {
+    els.uploadProgressWrap.classList.add("is-hidden");
+    try {
+      const data = JSON.parse(xhr.responseText || "{}");
+      if (xhr.status >= 200 && xhr.status < 300) {
+        showToast(`Uploaded ${data.filename}`, "success");
+        await refreshFiles();
+        await selectSourceFile(data.file_id);
+      } else {
+        showToast(data.detail || "Upload failed.", "error");
+      }
+    } catch {
+      showToast("Upload failed with unexpected server response.", "error");
+    }
+  };
+
+  xhr.onerror = () => {
+    els.uploadProgressWrap.classList.add("is-hidden");
+    showToast("Network error while uploading file.", "error");
+  };
+
+  xhr.send(formData);
+}
+
+// Event bindings
+els.tabButtons.forEach((btn, idx) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  btn.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") {
+      const next = els.tabButtons[(idx + 1) % els.tabButtons.length];
+      next.focus();
+      switchTab(next.dataset.tab);
+    } else if (e.key === "ArrowLeft") {
+      const prev = els.tabButtons[(idx - 1 + els.tabButtons.length) % els.tabButtons.length];
+      prev.focus();
+      switchTab(prev.dataset.tab);
+    }
+  });
+});
+
+els.btnViewAllJobs.addEventListener("click", () => switchTab("library"));
+
+els.btnPasteUrl.addEventListener("click", async () => {
+  try {
+    const clip = await navigator.clipboard.readText();
+    if (clip) {
+      els.ytUrlInput.value = clip.trim();
+      els.ytUrlInput.focus();
+    }
+  } catch {
+    showToast("Clipboard permission denied — paste directly into the URL box.", "error");
+  }
+});
+
+els.ytInspectForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = els.ytUrlInput.value.trim();
+  if (!url) {
+    showToast("Please paste a YouTube URL first.", "error");
+    return;
+  }
+
+  els.btnInspectUrl.disabled = true;
+  els.btnInspectUrl.textContent = "Inspecting...";
+  try {
+    const info = await apiFetch("/api/youtube/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+
+    els.ytThumb.src = info.thumbnail || "";
+    els.ytThumb.alt = `Thumbnail for ${info.title}`;
+    els.ytDurationBadge.textContent = info.duration_string || "Live/Unknown";
+    els.ytTitle.textContent = info.title;
+    els.ytUploader.textContent = info.uploader || "Unknown channel";
+    els.ytViews.textContent = info.view_count != null ? `${Number(info.view_count).toLocaleString()} views` : "Views hidden";
+
+    const highest = info.quality_choices.find((q) => q !== "best");
+    els.ytMaxRes.textContent = highest ? `Up to ${highest}p` : "Stream Ready";
+    els.ytDescription.textContent = info.description || "";
+
+    // Update quality dropdown options to match inspected stream tiers
+    const labels = {
+      best: "Best Available",
+      "2160": "2160p (4K UHD)",
+      "1440": "1440p (2K QHD)",
+      "1080": "1080p (Full HD)",
+      "720": "720p (HD)",
+      "480": "480p (SD)",
+      "360": "360p",
+    };
+    const prevQ = els.ytQuality.value;
+    els.ytQuality.innerHTML = info.quality_choices
+      .map((q) => `<option value="${escapeHtml(q)}">${escapeHtml(labels[q] || `${q}p`)}</option>`)
+      .join("");
+    if (info.quality_choices.includes(prevQ)) {
+      els.ytQuality.value = prevQ;
+    } else if (info.quality_choices.includes("1080")) {
+      els.ytQuality.value = "1080";
+    }
+
+    els.ytPreviewCard.classList.remove("is-hidden");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    els.btnInspectUrl.disabled = false;
+    els.btnInspectUrl.textContent = "Inspect Video";
+  }
+});
+
+els.ytModeRadios.forEach((r) => r.addEventListener("change", populateYouTubeFormats));
+els.ytFormat.addEventListener("change", syncYouTubeFormatControls);
+
+els.ytDownloadForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = els.ytUrlInput.value.trim();
+  if (!url) {
+    showToast("Please enter a YouTube URL above before downloading.", "error");
+    els.ytUrlInput.focus();
+    return;
+  }
+
+  const mode = els.ytModeRadios.find((r) => r.checked)?.value || "video";
+  els.btnStartYt.disabled = true;
+  try {
+    const job = await apiFetch("/api/youtube/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url,
+        mode,
+        target_format: els.ytFormat.value,
+        quality: els.ytQuality.value,
+        audio_bitrate: els.ytBitrate.value,
+        quality_preset: els.ytPreset.value,
+        start_time: els.ytStart.value.trim() || null,
+        end_time: els.ytEnd.value.trim() || null,
+        reencode_for_compatibility: els.ytCompatReencode.checked,
+      }),
+    });
+    upsertJob(job);
+    trackJob(job.job_id);
+    showToast("YouTube download queued.", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    els.btnStartYt.disabled = false;
+  }
+});
+
+// Upload & Converter handlers
+els.dropZone.addEventListener("click", () => els.fileUploadInput.click());
+els.dropZone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    els.fileUploadInput.click();
+  }
+});
+els.fileUploadInput.addEventListener("change", () => {
+  if (els.fileUploadInput.files?.[0]) {
+    uploadMediaFile(els.fileUploadInput.files[0]);
+    els.fileUploadInput.value = "";
+  }
+});
+
+["dragenter", "dragover"].forEach((evt) => {
+  els.dropZone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    els.dropZone.classList.add("is-dragover");
+  });
+});
+["dragleave", "drop"].forEach((evt) => {
+  els.dropZone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    els.dropZone.classList.remove("is-dragover");
+  });
+});
+els.dropZone.addEventListener("drop", (e) => {
+  const file = e.dataTransfer?.files?.[0];
+  if (file) uploadMediaFile(file);
+});
+
+els.convSourceSelect.addEventListener("change", () => selectSourceFile(els.convSourceSelect.value));
+els.convFormat.addEventListener("change", syncConverterControls);
+els.convMute.addEventListener("change", syncConverterControls);
+
+els.convertForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.selectedFileId) {
+    showToast("Please upload or choose a source file first.", "error");
+    return;
+  }
+
+  els.btnStartConvert.disabled = true;
+  try {
+    const fpsVal = els.convFps.value ? Number(els.convFps.value) : null;
+    const job = await apiFetch("/api/media/convert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source_file_id: state.selectedFileId,
+        target_format: els.convFormat.value,
+        quality_preset: els.convPreset.value,
+        resolution: els.convResolution.value,
+        audio_bitrate: els.convBitrate.value,
+        start_time: els.convStart.value.trim() || null,
+        end_time: els.convEnd.value.trim() || null,
+        mute_audio: els.convMute.checked,
+        fps: fpsVal,
+      }),
+    });
+    upsertJob(job);
+    trackJob(job.job_id);
+    showToast(`Conversion queued (${els.convFormat.value.toUpperCase()}).`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    els.btnStartConvert.disabled = false;
+  }
+});
+
+els.filterChips.forEach((chip) => {
+  chip.addEventListener("click", () => {
+    state.libraryFilter = chip.dataset.filter;
+    els.filterChips.forEach((c) => c.classList.toggle("is-active", c === chip));
+    renderFiles();
+  });
+});
+
+// Delegated job and file actions
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action;
+
+  try {
+    if (action === "cancel-job") {
+      const updated = await apiFetch(`/api/jobs/${encodeURIComponent(btn.dataset.jobId)}/cancel`, {
+        method: "POST",
+      });
+      upsertJob(updated);
+      stopTrackingJob(updated.job_id);
+    } else if (action === "delete-job") {
+      const id = btn.dataset.jobId;
+      await apiFetch(`/api/jobs/${encodeURIComponent(id)}`, { method: "DELETE" });
+      state.jobs = state.jobs.filter((j) => j.job_id !== id);
+      renderJobs();
+    } else if (action === "convert-file") {
+      switchTab("converter");
+      await selectSourceFile(btn.dataset.fileId);
+    } else if (action === "delete-file") {
+      const id = btn.dataset.fileId;
+      await apiFetch(`/api/media/files/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await refreshFiles();
+      showToast("File deleted from library.", "info");
+    }
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function bootstrap() {
+  try {
+    const health = await apiFetch("/api/health");
+    state.profiles = health.profiles || [];
+
+    els.statusYtDlp.textContent = health.yt_dlp_available
+      ? `yt-dlp: ${health.yt_dlp_version}`
+      : "yt-dlp: missing";
+    els.statusYtDlp.className = `status-pill ${health.yt_dlp_available ? "status-pill--ok" : "status-pill--warn"}`;
+
+    els.statusFfmpeg.textContent = health.ffmpeg_available ? "FFmpeg: ready" : "FFmpeg: missing";
+    els.statusFfmpeg.className = `status-pill ${health.ffmpeg_available ? "status-pill--ok" : "status-pill--warn"}`;
+
+    populateYouTubeFormats();
+    populateConverterFormats(null);
+    await Promise.all([refreshJobs(), refreshFiles()]);
+  } catch (err) {
+    showToast(`Failed to connect to studio backend: ${err.message}`, "error");
+  }
+}
+
+bootstrap();
