@@ -1,0 +1,31 @@
+# Git internals
+.git/
+.gitignore
+
+# Python virtual environment (huge, not needed in image)
+.venv/
+
+# Runtime data (never commit or ship downloaded media)
+data/
+*.log
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+*.egg-info/
+
+# Dev and editor files
+.env
+.env.*
+*.swp
+.DS_Store
+Thumbs.db
+
+# Tests (optional — remove next line if you want tests in the image)
+tests/
+
+# Docs
+docs/
