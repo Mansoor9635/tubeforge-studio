@@ -4,17 +4,51 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+def is_frozen() -> bool:
+    """Return True when running from a PyInstaller frozen bundle."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def get_bundle_root() -> Path:
+    """Return the root directory containing static/ and bundled assets."""
+    if is_frozen() and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)  # type: ignore[attr-defined]
+    return Path(__file__).resolve().parent.parent
+
+
+PROJECT_ROOT = get_bundle_root()
+
+
+def get_app_home() -> Path:
+    """Return writable per-user app directory when frozen, else dev project root."""
+    override = os.environ.get("YTMS_DATA_DIR")
+    if override:
+        base = Path(override).parent
+        base.mkdir(parents=True, exist_ok=True)
+        return base
+    if is_frozen():
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
+        path = base / "TubeForgeStudio"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    return Path(__file__).resolve().parent.parent
 
 
 def get_data_dir() -> Path:
     """Return the runtime data directory, honoring YTMS_DATA_DIR for tests/overrides."""
     override = os.environ.get("YTMS_DATA_DIR")
-    base = Path(override) if override else (PROJECT_ROOT / "data")
+    if override:
+        base = Path(override)
+    elif is_frozen():
+        base = get_app_home() / "data"
+    else:
+        base = PROJECT_ROOT / "data"
     base.mkdir(parents=True, exist_ok=True)
     return base
 
@@ -26,10 +60,17 @@ def get_subdir(name: str) -> Path:
 
 
 def resolve_ffmpeg_executable() -> str | None:
-    """Locate ffmpeg on PATH or via bundled imageio-ffmpeg."""
+    """Locate ffmpeg from env override, bundled binary, PATH, or imageio-ffmpeg."""
     env_override = os.environ.get("YTMS_FFMPEG_PATH")
     if env_override and Path(env_override).is_file():
         return env_override
+
+    for candidate in (
+        PROJECT_ROOT / "bin" / "ffmpeg.exe",
+        Path(sys.executable).resolve().parent / "ffmpeg.exe",
+    ):
+        if candidate.is_file():
+            return str(candidate)
 
     system_ffmpeg = shutil.which("ffmpeg")
     if system_ffmpeg:

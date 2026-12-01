@@ -6,4 +6,6 @@ data/
 downloads/
 uploads/
 outputs/
+build/
+dist/
 *.log

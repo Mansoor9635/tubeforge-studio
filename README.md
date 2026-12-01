@@ -126,6 +126,21 @@ Everything runs on `localhost` — your files never leave your machine.
 
 ## Installation
 
+### Option A — Windows Installer (No Python or FFmpeg Required)
+
+1. Download **`TubeForgeStudioSetup.exe`** from the [GitHub Releases](https://github.com/Mansoor9635/tubeforge-studio/releases) page.
+2. Run the installer and follow the setup wizard (supports both per-user and system-wide installation, Start Menu/Desktop shortcuts, and standard Windows uninstall).
+3. Launch **TubeForge Studio** from the Start Menu or Desktop — it opens as a standalone desktop window with Python, `yt-dlp`, and FFmpeg built in.
+
+To build the Windows `.exe` and installer from source yourself (requires `requirements-desktop.txt` and Inno Setup 6):
+
+```powershell
+pip install -r requirements-desktop.txt
+powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
+```
+
+### Option B — Run from Source (Windows / macOS / Linux)
+
 ### 1. Clone the Repository
 
 ```bash
