@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -19,20 +20,23 @@ from app.config import (
     get_subdir,
     resolve_ffmpeg_executable,
 )
-from app.job_manager import JobManager
+from app.instagram_engine import inspect_instagram_url
+from app.job_manager import NON_CONVERTIBLE_EXTENSIONS, JobManager
 from app.media_engine import probe_media
 from app.models import (
     ConvertRequest,
     HealthStatus,
     JobRecord,
+    MediaDownloadRequest,
     MediaFileRecord,
+    MediaInspectRequest,
     MediaProbeInfo,
     ProfileDescriptor,
     YouTubeDownloadRequest,
     YouTubeInspectRequest,
     YouTubeVideoInfo,
 )
-from app.validators import sanitize_filename
+from app.validators import sanitize_filename, validate_media_url
 from app.youtube_engine import get_yt_dlp_version, inspect_youtube_url
 
 
@@ -50,9 +54,17 @@ def create_app() -> FastAPI:
 
     application = FastAPI(
         title="TubeForge Studio",
-        description="YouTube Video Downloader & Local Media Conversion Web App",
-        version="1.0.0",
+        description="YouTube & Instagram Media Downloader & Local Conversion Studio",
+        version="1.1.0",
         lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     static_dir = PROJECT_ROOT / "static"
@@ -68,6 +80,13 @@ def create_app() -> FastAPI:
         if not index_path.is_file():
             raise HTTPException(status_code=404, detail="Frontend assets not found.")
         return FileResponse(index_path)
+
+    @application.get("/manifest.json")
+    async def serve_manifest():
+        manifest_path = PROJECT_ROOT / "static" / "manifest.json"
+        if not manifest_path.is_file():
+            raise HTTPException(status_code=404, detail="Manifest not found.")
+        return FileResponse(manifest_path, media_type="application/manifest+json")
 
     @application.get("/api/health", response_model=HealthStatus)
     async def health():
@@ -110,6 +129,49 @@ def create_app() -> FastAPI:
     async def youtube_download(payload: YouTubeDownloadRequest, request: Request):
         try:
             return _manager(request).start_youtube_job(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @application.post("/api/instagram/inspect", response_model=YouTubeVideoInfo)
+    async def instagram_inspect(payload: MediaInspectRequest):
+        try:
+            return await asyncio.to_thread(inspect_instagram_url, payload.url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not inspect Instagram post: {exc}") from exc
+
+    @application.post("/api/instagram/download", response_model=JobRecord, status_code=202)
+    async def instagram_download(payload: MediaDownloadRequest, request: Request):
+        try:
+            return _manager(request).start_instagram_job(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @application.post("/api/media/inspect", response_model=YouTubeVideoInfo)
+    async def media_inspect(payload: MediaInspectRequest):
+        try:
+            _, platform = validate_media_url(payload.url)
+            if platform == "instagram":
+                return await asyncio.to_thread(inspect_instagram_url, payload.url)
+            return await asyncio.to_thread(inspect_youtube_url, payload.url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not inspect media URL: {exc}") from exc
+
+    @application.post("/api/media/download", response_model=JobRecord, status_code=202)
+    async def media_download(payload: MediaDownloadRequest, request: Request):
+        try:
+            return _manager(request).start_media_download_job(payload)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except RuntimeError as exc:
@@ -188,6 +250,11 @@ def create_app() -> FastAPI:
         if not entry:
             raise HTTPException(status_code=404, detail="Media file not found.")
         rec, path = entry
+        if path.suffix.lower() in NON_CONVERTIBLE_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Stream probing is only supported for video/audio files, not '{path.suffix}'.",
+            )
         if rec.probe:
             return rec.probe
 

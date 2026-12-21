@@ -7,6 +7,8 @@ const state = {
   activeTab: "downloader",
   libraryFilter: "all",
   selectedFileId: "",
+  detectedPlatform: "youtube",
+  inspectedInfo: null,
   eventSources: new Map(),
   pollTimers: new Map(),
 };
@@ -22,7 +24,9 @@ const els = {
     converter: document.getElementById("panel-converter"),
     library: document.getElementById("panel-library"),
   },
-  // YouTube downloader
+  // YouTube & Instagram downloader
+  detectedPlatformBadge: document.getElementById("detected-platform-badge"),
+  ytPlatformPill: document.getElementById("yt-platform-pill"),
   ytInspectForm: document.getElementById("yt-inspect-form"),
   ytUrlInput: document.getElementById("yt-url-input"),
   btnPasteUrl: document.getElementById("btn-paste-url"),
@@ -155,32 +159,94 @@ function switchTab(tabName) {
   els.liveActivitySection.classList.toggle("is-hidden", tabName === "library");
 }
 
+const NON_CONVERTIBLE_EXTS = new Set(["zip", "jpg", "jpeg", "png", "webp"]);
+
+function detectUrlPlatform(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "instagram.com" ||
+      host.endsWith(".instagram.com") ||
+      host === "instagr.am" ||
+      host.endsWith(".instagr.am")
+    ) {
+      return "instagram";
+    }
+    if (
+      host === "youtube.com" ||
+      host.endsWith(".youtube.com") ||
+      host === "youtu.be" ||
+      host.endsWith(".youtu.be") ||
+      host.endsWith("youtube-nocookie.com")
+    ) {
+      return "youtube";
+    }
+  } catch {
+    // Ignore incomplete URLs while typing
+  }
+  return null;
+}
+
+function updateDetectedPlatformBadge(rawUrl) {
+  const platform = detectUrlPlatform(rawUrl);
+  if (!platform) {
+    els.detectedPlatformBadge.classList.add("is-hidden");
+    return;
+  }
+  state.detectedPlatform = platform;
+  els.detectedPlatformBadge.classList.remove("is-hidden", "platform-pill--yt", "platform-pill--ig");
+  if (platform === "instagram") {
+    els.detectedPlatformBadge.textContent = "Instagram Detected";
+    els.detectedPlatformBadge.classList.add("platform-pill--ig");
+  } else {
+    els.detectedPlatformBadge.textContent = "YouTube Detected";
+    els.detectedPlatformBadge.classList.add("platform-pill--yt");
+  }
+  populateYouTubeFormats();
+}
+
 function populateYouTubeFormats() {
   const mode = els.ytModeRadios.find((r) => r.checked)?.value || "video";
   const matching = state.profiles.filter((p) => (mode === "audio" ? p.kind === "audio" : p.kind !== "audio"));
+  const isInstagram = state.detectedPlatform === "instagram" || state.inspectedInfo?.platform === "instagram";
+  const isImageOrCarousel =
+    isInstagram && (state.inspectedInfo?.media_type === "image" || state.inspectedInfo?.media_type === "carousel");
 
   const previous = els.ytFormat.value;
-  els.ytFormat.innerHTML = matching
+  let optionsHtml = "";
+  if (isInstagram && mode === "video") {
+    optionsHtml += `<option value="original">Original (Keep Native Photo / Video / ZIP)</option>`;
+  }
+  optionsHtml += matching
     .map((p) => `<option value="${escapeHtml(p.key)}">${escapeHtml(p.label)}</option>`)
     .join("");
+  els.ytFormat.innerHTML = optionsHtml;
 
-  if (matching.some((p) => p.key === previous)) {
+  if (isImageOrCarousel && mode === "video") {
+    els.ytFormat.value = "original";
+  } else if (els.ytFormat.querySelector(`option[value="${previous}"]`)) {
     els.ytFormat.value = previous;
   } else {
-    els.ytFormat.value = mode === "audio" ? "mp3" : "mp4";
+    els.ytFormat.value = mode === "audio" ? "mp3" : isInstagram ? "original" : "mp4";
   }
 
-  els.ytQualityGroup.classList.toggle("is-hidden", mode === "audio");
-  els.ytCompatRow.classList.toggle("is-hidden", mode === "audio");
+  els.ytQualityGroup.classList.toggle("is-hidden", mode === "audio" || isImageOrCarousel);
+  els.ytCompatRow.classList.toggle("is-hidden", mode === "audio" || isImageOrCarousel || els.ytFormat.value === "original");
   syncYouTubeFormatControls();
 }
 
 function syncYouTubeFormatControls() {
+  const isOriginal = els.ytFormat.value === "original";
   const profile = state.profiles.find((p) => p.key === els.ytFormat.value);
   const mode = els.ytModeRadios.find((r) => r.checked)?.value || "video";
-  const showBitrate = Boolean(profile?.supports_audio_bitrate);
+  const isImageOrCarousel =
+    state.inspectedInfo?.platform === "instagram" &&
+    (state.inspectedInfo?.media_type === "image" || state.inspectedInfo?.media_type === "carousel");
+  const showBitrate = !isOriginal && Boolean(profile?.supports_audio_bitrate);
   els.ytBitrateGroup.classList.toggle("is-hidden", !showBitrate);
-  els.ytPresetGroup.classList.toggle("is-hidden", mode === "audio" || els.ytFormat.value === "gif");
+  els.ytPresetGroup.classList.toggle("is-hidden", isOriginal || mode === "audio" || els.ytFormat.value === "gif");
+  els.ytCompatRow.classList.toggle("is-hidden", isOriginal || mode === "audio" || isImageOrCarousel);
 }
 
 function populateConverterFormats(probe = null) {
@@ -273,7 +339,10 @@ function renderJobCard(job) {
   } else {
     if (job.status === "completed" && job.output_file_id) {
       actionsHtml += `<a class="btn btn--secondary btn--sm" href="/api/media/files/${encodeURIComponent(job.output_file_id)}/download">Save File</a>`;
-      actionsHtml += `<button class="btn btn--ghost btn--sm" type="button" data-action="convert-file" data-file-id="${escapeHtml(job.output_file_id)}">Convert</button>`;
+      const outExt = String(job.output_filename || "").split(".").pop().toLowerCase();
+      if (!NON_CONVERTIBLE_EXTS.has(outExt)) {
+        actionsHtml += `<button class="btn btn--ghost btn--sm" type="button" data-action="convert-file" data-file-id="${escapeHtml(job.output_file_id)}">Convert</button>`;
+      }
     }
     actionsHtml += `<button class="btn btn--ghost btn--sm" type="button" data-action="delete-job" data-job-id="${escapeHtml(job.job_id)}">Dismiss</button>`;
   }
@@ -321,17 +390,18 @@ function renderJobs() {
 }
 
 function renderFiles() {
-  // Update converter source dropdown
+  // Update converter source dropdown (only convertible video/audio files)
+  const convertibleFiles = state.files.filter((f) => !NON_CONVERTIBLE_EXTS.has(String(f.ext || "").toLowerCase()));
   const prevSelected = state.selectedFileId || els.convSourceSelect.value;
   els.convSourceSelect.innerHTML =
     `<option value="">-- Select an uploaded or downloaded file --</option>` +
-    state.files
+    convertibleFiles
       .map(
         (f) =>
           `<option value="${escapeHtml(f.file_id)}">[${escapeHtml(f.source.toUpperCase())}] ${escapeHtml(f.filename)} (${escapeHtml(formatBytes(f.size_bytes))})</option>`
       )
       .join("");
-  if (state.files.some((f) => f.file_id === prevSelected)) {
+  if (convertibleFiles.some((f) => f.file_id === prevSelected)) {
     els.convSourceSelect.value = prevSelected;
   } else if (state.selectedFileId) {
     state.selectedFileId = "";
@@ -364,7 +434,7 @@ function renderFiles() {
               </div>
               <div class="file-actions">
                 <a class="btn btn--secondary btn--sm" href="/api/media/files/${encodeURIComponent(f.file_id)}/download">Download</a>
-                <button class="btn btn--ghost btn--sm" type="button" data-action="convert-file" data-file-id="${escapeHtml(f.file_id)}">Convert</button>
+                ${NON_CONVERTIBLE_EXTS.has(String(f.ext || "").toLowerCase()) ? "" : `<button class="btn btn--ghost btn--sm" type="button" data-action="convert-file" data-file-id="${escapeHtml(f.file_id)}">Convert</button>`}
                 <button class="btn btn--danger btn--sm" type="button" data-action="delete-file" data-file-id="${escapeHtml(f.file_id)}">Delete</button>
               </div>
             </div>
@@ -567,11 +637,18 @@ els.tabButtons.forEach((btn, idx) => {
 
 els.btnViewAllJobs.addEventListener("click", () => switchTab("library"));
 
+els.ytUrlInput.addEventListener("input", () => {
+  state.inspectedInfo = null;
+  updateDetectedPlatformBadge(els.ytUrlInput.value);
+});
+
 els.btnPasteUrl.addEventListener("click", async () => {
   try {
     const clip = await navigator.clipboard.readText();
     if (clip) {
       els.ytUrlInput.value = clip.trim();
+      state.inspectedInfo = null;
+      updateDetectedPlatformBadge(els.ytUrlInput.value);
       els.ytUrlInput.focus();
     }
   } catch {
@@ -583,28 +660,49 @@ els.ytInspectForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const url = els.ytUrlInput.value.trim();
   if (!url) {
-    showToast("Please paste a YouTube URL first.", "error");
+    showToast("Please paste a YouTube or Instagram URL first.", "error");
     return;
   }
 
   els.btnInspectUrl.disabled = true;
   els.btnInspectUrl.textContent = "Inspecting...";
   try {
-    const info = await apiFetch("/api/youtube/inspect", {
+    const info = await apiFetch("/api/media/inspect", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url }),
     });
 
+    state.inspectedInfo = info;
+    state.detectedPlatform = info.platform || "youtube";
+    updateDetectedPlatformBadge(url);
+
     els.ytThumb.src = info.thumbnail || "";
-    els.ytThumb.alt = `Thumbnail for ${info.title}`;
-    els.ytDurationBadge.textContent = info.duration_string || "Live/Unknown";
+    els.ytThumb.alt = `Preview for ${info.title}`;
+    if (info.media_type === "carousel") {
+      els.ytDurationBadge.textContent = `${info.item_count} slides`;
+    } else if (info.media_type === "image") {
+      els.ytDurationBadge.textContent = "Photo";
+    } else {
+      els.ytDurationBadge.textContent = info.duration_string || "Video";
+    }
     els.ytTitle.textContent = info.title;
-    els.ytUploader.textContent = info.uploader || "Unknown channel";
-    els.ytViews.textContent = info.view_count != null ? `${Number(info.view_count).toLocaleString()} views` : "Views hidden";
+    els.ytPlatformPill.textContent = info.platform === "instagram" ? "Instagram" : "YouTube";
+    els.ytPlatformPill.classList.remove("is-hidden", "platform-pill--yt", "platform-pill--ig");
+    els.ytPlatformPill.classList.add(info.platform === "instagram" ? "platform-pill--ig" : "platform-pill--yt");
+
+    els.ytUploader.textContent = info.uploader || (info.platform === "instagram" ? "Instagram Creator" : "Unknown channel");
+    els.ytViews.textContent =
+      info.view_count != null ? `${Number(info.view_count).toLocaleString()} views/likes` : info.media_type === "carousel" ? `${info.item_count} items (ZIP)` : "Public post";
 
     const highest = info.quality_choices.find((q) => q !== "best");
-    els.ytMaxRes.textContent = highest ? `Up to ${highest}p` : "Stream Ready";
+    if (info.media_type === "carousel") {
+      els.ytMaxRes.textContent = `${info.item_count} Slides · Carousel`;
+    } else if (info.media_type === "image") {
+      els.ytMaxRes.textContent = "Image Post";
+    } else {
+      els.ytMaxRes.textContent = highest ? `Up to ${highest}p` : "Stream Ready";
+    }
     els.ytDescription.textContent = info.description || "";
 
     // Update quality dropdown options to match inspected stream tiers
@@ -627,12 +725,13 @@ els.ytInspectForm.addEventListener("submit", async (e) => {
       els.ytQuality.value = "1080";
     }
 
+    populateYouTubeFormats();
     els.ytPreviewCard.classList.remove("is-hidden");
   } catch (err) {
     showToast(err.message, "error");
   } finally {
     els.btnInspectUrl.disabled = false;
-    els.btnInspectUrl.textContent = "Inspect Video";
+    els.btnInspectUrl.textContent = "Inspect Link";
   }
 });
 
@@ -643,7 +742,7 @@ els.ytDownloadForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const url = els.ytUrlInput.value.trim();
   if (!url) {
-    showToast("Please enter a YouTube URL above before downloading.", "error");
+    showToast("Please enter a YouTube or Instagram URL above before downloading.", "error");
     els.ytUrlInput.focus();
     return;
   }
@@ -651,7 +750,7 @@ els.ytDownloadForm.addEventListener("submit", async (e) => {
   const mode = els.ytModeRadios.find((r) => r.checked)?.value || "video";
   els.btnStartYt.disabled = true;
   try {
-    const job = await apiFetch("/api/youtube/download", {
+    const job = await apiFetch("/api/media/download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -668,7 +767,8 @@ els.ytDownloadForm.addEventListener("submit", async (e) => {
     });
     upsertJob(job);
     trackJob(job.job_id);
-    showToast("YouTube download queued.", "success");
+    const label = job.kind === "instagram_download" ? "Instagram" : "YouTube";
+    showToast(`${label} download queued.`, "success");
   } catch (err) {
     showToast(err.message, "error");
   } finally {

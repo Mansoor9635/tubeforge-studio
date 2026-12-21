@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import AsyncIterator, Literal
 
 from app.config import CONVERSION_PROFILES, get_data_dir, get_subdir, resolve_ffmpeg_executable
+from app.instagram_engine import download_instagram_media
 from app.media_engine import build_ffmpeg_command, probe_media, run_ffmpeg_conversion
 from app.models import (
     ConvertRequest,
@@ -25,10 +26,17 @@ from app.models import (
     MediaProbeInfo,
     YouTubeDownloadRequest,
 )
-from app.validators import sanitize_filename, validate_trim_range, validate_youtube_url
+from app.validators import (
+    sanitize_filename,
+    validate_instagram_url,
+    validate_media_url,
+    validate_trim_range,
+    validate_youtube_url,
+)
 from app.youtube_engine import download_youtube_media
 
 TERMINAL_STATUSES = {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}
+NON_CONVERTIBLE_EXTENSIONS = {".zip", ".jpg", ".jpeg", ".png", ".webp"}
 
 
 def _utc_now() -> str:
@@ -50,6 +58,11 @@ def _guess_mime(filename: str) -> str:
         ".mov": "video/quicktime",
         ".avi": "video/x-msvideo",
         ".gif": "image/gif",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".zip": "application/zip",
     }
     if ext in overrides:
         return overrides[ext]
@@ -397,6 +410,145 @@ class JobManager:
                     eta=None,
                 )
 
+    def start_instagram_job(self, req: YouTubeDownloadRequest) -> JobRecord:
+        validate_instagram_url(req.url)
+        validate_trim_range(req.start_time, req.end_time)
+        if req.target_format != "original" and req.target_format not in CONVERSION_PROFILES:
+            raise ValueError(f"Unsupported target format: {req.target_format}")
+        if req.target_format != "original":
+            profile = CONVERSION_PROFILES[req.target_format]
+            if req.mode == "audio" and profile.kind != "audio":
+                raise ValueError("Audio mode requires an audio format (mp3, m4a, wav, flac, ogg, opus).")
+
+        ffmpeg_exe = resolve_ffmpeg_executable()
+        job_id = uuid.uuid4().hex[:12]
+        now = _utc_now()
+        job = JobRecord(
+            job_id=job_id,
+            kind=JobKind.INSTAGRAM_DOWNLOAD,
+            status=JobStatus.QUEUED,
+            title="Queued Instagram Download",
+            stage_label="Queued...",
+            progress=0.0,
+            created_at=now,
+            updated_at=now,
+            target_format=req.target_format,
+            source_url=req.url,
+        )
+        cancel_ev = threading.Event()
+        with self._lock:
+            self._jobs[job_id] = job
+            self._cancel_events[job_id] = cancel_ev
+            self._save_state()
+
+        self._executor.submit(self._run_instagram_worker, job_id, req, ffmpeg_exe, cancel_ev)
+        return job
+
+    def start_media_download_job(self, req: YouTubeDownloadRequest) -> JobRecord:
+        _, platform = validate_media_url(req.url)
+        if platform == "instagram":
+            return self.start_instagram_job(req)
+        return self.start_youtube_job(req)
+
+    def _run_instagram_worker(
+        self,
+        job_id: str,
+        req: YouTubeDownloadRequest,
+        ffmpeg_exe: str | None,
+        cancel_ev: threading.Event,
+    ) -> None:
+        def on_state(
+            status_str: str,
+            stage_label: str,
+            progress: float,
+            speed: str | None,
+            eta: str | None,
+            thumbnail: str | None,
+        ) -> None:
+            if cancel_ev.is_set():
+                return
+            status_map = {
+                "inspecting": JobStatus.INSPECTING,
+                "downloading": JobStatus.DOWNLOADING,
+                "converting": JobStatus.CONVERTING,
+                "completed": JobStatus.DOWNLOADING,
+            }
+            changes: dict = {
+                "status": status_map.get(status_str, JobStatus.DOWNLOADING),
+                "stage_label": stage_label,
+                "progress": progress,
+                "speed": speed,
+                "eta": eta,
+            }
+            if thumbnail:
+                changes["thumbnail"] = thumbnail
+            if stage_label.startswith("Downloading: "):
+                changes["title"] = stage_label.removeprefix("Downloading: ")
+            self._update_job(job_id, **changes)
+
+        def register_proc(proc) -> None:
+            with self._lock:
+                if proc is None:
+                    self._active_processes.pop(job_id, None)
+                else:
+                    self._active_processes[job_id] = proc
+
+        try:
+            final_path, title, thumb = download_instagram_media(
+                req=req,
+                ffmpeg_exe=ffmpeg_exe,
+                on_state=on_state,
+                cancel_event=cancel_ev,
+                register_process=register_proc,
+            )
+            ext = final_path.suffix.lstrip(".").lower()
+            probe = None
+            if ffmpeg_exe and final_path.suffix.lower() not in NON_CONVERTIBLE_EXTENSIONS:
+                try:
+                    probe = probe_media(final_path, ffmpeg_exe)
+                except Exception:
+                    probe = None
+            display_name = f"{sanitize_filename(title, 'instagram_media')}.{ext}"
+            file_rec = self.register_file(
+                actual_path=final_path,
+                source="download",
+                display_filename=display_name,
+                probe=probe,
+            )
+            self._update_job(
+                job_id,
+                status=JobStatus.COMPLETED,
+                title=title,
+                stage_label="Ready to download",
+                progress=100.0,
+                speed=None,
+                eta=None,
+                thumbnail=thumb,
+                target_format=ext or req.target_format,
+                output_file_id=file_rec.file_id,
+                output_filename=file_rec.filename,
+                output_size_bytes=file_rec.size_bytes,
+            )
+        except InterruptedError:
+            self._update_job(
+                job_id,
+                status=JobStatus.CANCELLED,
+                stage_label="Cancelled",
+                error="Cancelled by user.",
+                speed=None,
+                eta=None,
+            )
+        except Exception as exc:
+            if not cancel_ev.is_set():
+                self._update_job(
+                    job_id,
+                    status=JobStatus.FAILED,
+                    stage_label="Failed",
+                    error=str(exc),
+                    speed=None,
+                    eta=None,
+                )
+
     def start_conversion_job(self, req: ConvertRequest) -> JobRecord:
         ffmpeg_exe = resolve_ffmpeg_executable()
         if not ffmpeg_exe:
@@ -406,6 +558,10 @@ class JobManager:
         if not file_entry:
             raise FileNotFoundError("Source media file was not found.")
         source_record, source_path = file_entry
+        if source_path.suffix.lower() in NON_CONVERTIBLE_EXTENSIONS:
+            raise ValueError(
+                f"Cannot convert '{source_record.filename}' — only audio and video files can be converted."
+            )
 
         start_sec, end_sec = validate_trim_range(req.start_time, req.end_time)
         if req.target_format not in CONVERSION_PROFILES:

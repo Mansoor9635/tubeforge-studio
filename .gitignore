@@ -2,10 +2,10 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-data/
-downloads/
-uploads/
-outputs/
+/data/
+/downloads/
+/uploads/
+/outputs/
 build/
 dist/
 *.log

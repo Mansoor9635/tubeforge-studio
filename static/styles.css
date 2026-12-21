@@ -448,6 +448,20 @@ input::placeholder {
   color: #7dd3fc;
 }
 
+.platform-pill--yt {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  white-space: nowrap;
+}
+
+.platform-pill--ig {
+  border-color: rgba(232, 121, 249, 0.45);
+  background: rgba(217, 70, 239, 0.14);
+  color: #f0abfc;
+  white-space: nowrap;
+}
+
 .yt-description {
   margin: 0;
   color: var(--text-muted);

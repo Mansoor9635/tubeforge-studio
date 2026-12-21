@@ -42,7 +42,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["pytest", "httpx"],
+    excludes=["pytest"],
     noarchive=False,
     optimize=0,
 )

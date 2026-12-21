@@ -2,11 +2,12 @@
 
 # TubeForge Studio
 
-**YouTube Video Downloader & Media Conversion Workbench**
+**YouTube & Instagram Downloader & Media Conversion Workbench**
 
-A local-first desktop and web application for downloading YouTube videos and audio, trimming clips, and converting media across 13 video, audio, and animated GIF formats — with no cloud uploads, no subscriptions, and zero data leaving your device.
+A local-first desktop, web, and Android application for downloading YouTube videos/audio and public Instagram posts, reels, and carousels, trimming clips, and converting media across 13 video, audio, and animated GIF formats — with no cloud uploads and no subscriptions.
 
-[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.0.0-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.0.0/TubeForgeStudioSetup.exe)
+[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.1.0-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudioSetup.exe)
+[![Download Android APK](https://img.shields.io/badge/Download-Android_APK_v1.1.0-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudio-v1.1.0.apk)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -68,6 +69,8 @@ It is built for:
 | Feature | Details |
 |---|---|
 | **Windows Setup Installer** | Standalone `TubeForgeStudioSetup.exe` with bundled runtime, shortcuts, and standard Windows uninstaller |
+| **Android App + PWA** | Native Kotlin/Jetpack Compose Android project (`android/`) with Share-Sheet support & `DownloadManager`, plus Chrome PWA manifest |
+| **Instagram Downloads** | Public Instagram posts (`/p/`), reels (`/reel/`), TV (`/tv/`), photo posts (OpenGraph fallback), and multi-slide carousels (bundled as `.zip`) |
 | **YouTube Inspector** | Preview thumbnail, duration, channel, view count, and available stream resolutions before downloading |
 | **High-Quality Download** | Single-video download up to 4K (2160p) or audio-only extraction via `yt-dlp` (`noplaylist=True`) |
 | **13 Output Formats** | MP4 (H.264), MP4 (HEVC), MKV, WebM, MOV, AVI, Animated GIF, MP3, M4A, WAV, FLAC, OGG, Opus |
@@ -128,7 +131,7 @@ It is built for:
 
 ### Option A — Windows Installer (`.exe`) — No Python or FFmpeg Required
 
-1. Download **`TubeForgeStudioSetup.exe`** from [GitHub Releases v1.0.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.0.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.0.0/TubeForgeStudioSetup.exe)).
+1. Download **`TubeForgeStudioSetup.exe`** from [GitHub Releases v1.1.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.1.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudioSetup.exe)).
 2. Run `TubeForgeStudioSetup.exe` and follow the setup wizard (supports per-user install without admin rights or system-wide install with UAC, optional Desktop icon, and Start Menu shortcuts).
 3. Launch **TubeForge Studio** — it opens in a dedicated desktop window with all dependencies bundled.
 

@@ -20,11 +20,25 @@ class JobStatus(str, Enum):
 
 class JobKind(str, Enum):
     YOUTUBE_DOWNLOAD = "youtube_download"
+    INSTAGRAM_DOWNLOAD = "instagram_download"
     MEDIA_CONVERSION = "media_conversion"
 
 
 class YouTubeInspectRequest(BaseModel):
     url: str = Field(..., min_length=8, max_length=2048)
+
+
+class MediaInspectRequest(BaseModel):
+    url: str = Field(..., min_length=8, max_length=2048)
+
+
+class MediaCarouselItem(BaseModel):
+    index: int
+    kind: Literal["video", "image"] = "video"
+    thumbnail: str | None = None
+    width: int | None = None
+    height: int | None = None
+    duration: float | None = None
 
 
 class FormatOption(BaseModel):
@@ -53,6 +67,10 @@ class YouTubeVideoInfo(BaseModel):
     description: str | None = None
     quality_choices: list[str] = Field(default_factory=list)
     formats: list[FormatOption] = Field(default_factory=list)
+    platform: Literal["youtube", "instagram"] = "youtube"
+    media_type: Literal["video", "image", "carousel"] = "video"
+    item_count: int = 1
+    items: list[MediaCarouselItem] = Field(default_factory=list)
 
 
 class YouTubeDownloadRequest(BaseModel):
@@ -65,6 +83,10 @@ class YouTubeDownloadRequest(BaseModel):
     start_time: str | None = None
     end_time: str | None = None
     reencode_for_compatibility: bool = False
+
+
+class MediaDownloadRequest(YouTubeDownloadRequest):
+    """Unified download request for YouTube and Instagram posts/reels/videos."""
 
 
 class MediaProbeInfo(BaseModel):

@@ -52,13 +52,37 @@ def main() -> None:
     assets_dir = root / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
     ico_path = assets_dir / "tubeforge.ico"
-    base = build_icon_image(256)
+    base = build_icon_image(512)
     base.save(
         ico_path,
         format="ICO",
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
     print(f"Generated {ico_path}")
+
+    # PWA web app icons
+    static_dir = root / "static"
+    static_dir.mkdir(parents=True, exist_ok=True)
+    for size in (192, 512):
+        out = static_dir / f"icon-{size}.png"
+        base.resize((size, size), Image.Resampling.LANCZOS).save(out, format="PNG")
+        print(f"Generated {out}")
+
+    # Android launcher mipmap icons
+    res_dir = root / "android" / "app" / "src" / "main" / "res"
+    android_sizes = {
+        "mipmap-mdpi": 48,
+        "mipmap-hdpi": 72,
+        "mipmap-xhdpi": 96,
+        "mipmap-xxhdpi": 144,
+        "mipmap-xxxhdpi": 192,
+    }
+    for folder, size in android_sizes.items():
+        target_dir = res_dir / folder
+        target_dir.mkdir(parents=True, exist_ok=True)
+        out = target_dir / "ic_launcher.png"
+        base.resize((size, size), Image.Resampling.LANCZOS).save(out, format="PNG")
+        print(f"Generated {out}")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,20 @@ ALLOWED_YOUTUBE_HOSTS = {
     "www.youtube-nocookie.com",
 }
 
+ALLOWED_INSTAGRAM_HOSTS = {
+    "instagram.com",
+    "www.instagram.com",
+    "m.instagram.com",
+    "instagr.am",
+    "www.instagr.am",
+}
+
+ALLOWED_INSTAGRAM_CDN_SUFFIXES = (
+    ".cdninstagram.com",
+    ".fbcdn.net",
+    ".instagram.com",
+)
+
 WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
     *(f"COM{i}" for i in range(1, 10)),
@@ -61,6 +75,72 @@ def validate_youtube_url(raw_url: str) -> str:
         return url
 
     raise ValueError("Please provide a direct YouTube video, Shorts, or Music track URL.")
+
+
+def validate_instagram_url(raw_url: str) -> str:
+    """Validate that a user-supplied URL is a direct Instagram post, reel, TV, or story URL."""
+    url = raw_url.strip()
+    if not url or any(ch in url for ch in ("\n", "\r", "\0", "\t")):
+        raise ValueError("Invalid URL characters.")
+
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("URL must start with http:// or https://.")
+
+    host = (parsed.hostname or "").lower()
+    if host not in ALLOWED_INSTAGRAM_HOSTS:
+        raise ValueError("Please enter a valid Instagram URL (instagram.com/p/..., /reel/..., or /tv/...).")
+
+    segments = [seg for seg in parsed.path.split("/") if seg]
+    if not segments:
+        raise ValueError("Instagram URL must point to a specific post, reel, or video.")
+
+    # Match /p/<code>, /reel/<code>, /reels/<code>, /tv/<code>, /share/<code>, /share/reel/<code>
+    if segments[0] in {"p", "reel", "reels", "tv", "share"}:
+        if len(segments) >= 2 and segments[1].strip():
+            return url
+        raise ValueError("Instagram URL is missing a post or reel ID.")
+
+    # Match /<username>/p/<code>, /<username>/reel/<code>, /<username>/tv/<code>
+    if len(segments) >= 3 and segments[1] in {"p", "reel", "reels", "tv"} and segments[2].strip():
+        return url
+
+    # Match /stories/<username>/<story_id>
+    if segments[0] == "stories" and len(segments) >= 3 and segments[2].strip():
+        return url
+
+    raise ValueError("Please provide a direct Instagram post (/p/), reel (/reel/), TV (/tv/), or story URL.")
+
+
+def detect_media_platform(raw_url: str) -> str:
+    """Identify whether a URL belongs to YouTube or Instagram."""
+    url = raw_url.strip()
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host in ALLOWED_YOUTUBE_HOSTS:
+        return "youtube"
+    if host in ALLOWED_INSTAGRAM_HOSTS:
+        return "instagram"
+    raise ValueError(
+        "Unsupported URL. Paste a valid YouTube (youtube.com, youtu.be) or Instagram (instagram.com) link."
+    )
+
+
+def validate_media_url(raw_url: str) -> tuple[str, str]:
+    """Validate a YouTube or Instagram URL and return (cleaned_url, platform)."""
+    platform = detect_media_platform(raw_url)
+    if platform == "youtube":
+        return validate_youtube_url(raw_url), "youtube"
+    return validate_instagram_url(raw_url), "instagram"
+
+
+def is_allowed_instagram_cdn_url(raw_url: str) -> bool:
+    """Allow only HTTPS URLs from official Instagram/Meta media CDN hosts."""
+    parsed = urlparse(raw_url.strip())
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    return any(host == suffix.lstrip(".") or host.endswith(suffix) for suffix in ALLOWED_INSTAGRAM_CDN_SUFFIXES)
 
 
 def parse_timestamp(value: str | None) -> float | None:

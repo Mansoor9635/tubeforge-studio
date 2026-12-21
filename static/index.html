@@ -3,8 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TubeForge Studio — YouTube Downloader & Media Converter</title>
-  <meta name="description" content="Download YouTube videos and audio, trim clips, and convert local media across MP4, HEVC, WebM, MKV, GIF, MP3, WAV, FLAC, and Opus.">
+  <title>TubeForge Studio — YouTube & Instagram Downloader & Media Converter</title>
+  <meta name="description" content="Download YouTube videos/audio and public Instagram posts, reels, and carousels, then convert media across MP4, HEVC, WebM, MKV, GIF, MP3, WAV, FLAC, and Opus.">
+  <meta name="theme-color" content="#0b0f19">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -27,7 +31,7 @@
         </div>
         <div>
           <h1 class="brand-title">TubeForge Studio</h1>
-          <p class="brand-subtitle">YouTube Downloader &amp; Media Conversion Workbench</p>
+          <p class="brand-subtitle">YouTube &amp; Instagram Downloader &amp; Media Conversion Workbench</p>
         </div>
       </div>
 
@@ -48,7 +52,7 @@
           aria-controls="panel-downloader"
           data-tab="downloader"
         >
-          YouTube Downloader
+          YouTube &amp; Instagram
         </button>
         <button
           id="tab-btn-converter"
@@ -92,32 +96,33 @@
       <div class="card card--hero">
         <div class="card-header">
           <div>
-            <h2>Download &amp; Convert from YouTube</h2>
-            <p class="muted">Inspect available stream resolutions, grab full video or extract studio audio, and trim clips on the fly.</p>
+            <h2>Download &amp; Convert from YouTube or Instagram</h2>
+            <p class="muted">Inspect YouTube videos or public Instagram posts, reels, and carousels — download originals, extract audio, or convert and trim on the fly.</p>
           </div>
+          <span id="detected-platform-badge" class="meta-pill is-hidden"></span>
         </div>
 
         <form id="yt-inspect-form" class="url-form" novalidate>
           <div class="url-input-group">
-            <label for="yt-url-input" class="sr-only">YouTube video URL</label>
+            <label for="yt-url-input" class="sr-only">YouTube or Instagram URL</label>
             <input
               id="yt-url-input"
               name="url"
               type="url"
               inputmode="url"
               autocomplete="off"
-              placeholder="Paste YouTube URL (e.g. https://www.youtube.com/watch?v=...)"
+              placeholder="Paste YouTube or Instagram URL (watch, shorts, reel, post, tv)..."
               required
             >
             <button id="btn-paste-url" class="btn btn--ghost" type="button" title="Paste URL from clipboard">
               Paste
             </button>
             <button id="btn-inspect-url" class="btn btn--secondary" type="submit">
-              Inspect Video
+              Inspect Link
             </button>
           </div>
           <p class="field-hint">
-            Supports <code>youtube.com/watch</code>, <code>youtu.be</code>, <code>youtube.com/shorts</code>, and <code>music.youtube.com</code>. Intended for personal and authorized downloads.
+            Supports YouTube (<code>watch</code>, <code>youtu.be</code>, <code>shorts</code>, <code>music</code>) and public Instagram (<code>/p/</code>, <code>/reel/</code>, <code>/tv/</code>, carousels). Carousels download as a single ZIP archive.
           </p>
         </form>
 
@@ -129,6 +134,7 @@
           <div class="yt-preview-meta">
             <h3 id="yt-title" class="yt-title"></h3>
             <div class="meta-pills">
+              <span id="yt-platform-pill" class="meta-pill meta-pill--accent is-hidden"></span>
               <span id="yt-uploader" class="meta-pill"></span>
               <span id="yt-views" class="meta-pill"></span>
               <span id="yt-max-res" class="meta-pill meta-pill--accent"></span>
