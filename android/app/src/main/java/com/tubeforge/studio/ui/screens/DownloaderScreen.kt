@@ -84,6 +84,7 @@ fun DownloaderScreen(
     onStartDownload: () -> Unit,
     onCancelJob: (String) -> Unit,
     onSaveJob: (JobRecord) -> Unit,
+    onShareJob: (JobRecord) -> Unit,
     onConvertFile: (String) -> Unit,
     onDismissJob: (String) -> Unit,
 ) {
@@ -355,7 +356,13 @@ fun DownloaderScreen(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (state.isQueueingDownload) "Queueing..." else "Start Download")
+                        Text(
+                            when {
+                                state.isInitializing -> "Preparing Engine..."
+                                state.isQueueingDownload -> "Queueing..."
+                                else -> "Start Download"
+                            }
+                        )
                     }
                 }
             }
@@ -375,6 +382,7 @@ fun DownloaderScreen(
                     job = job,
                     onCancel = onCancelJob,
                     onSave = onSaveJob,
+                    onShare = onShareJob,
                     onConvert = onConvertFile,
                     onDismiss = onDismissJob,
                 )

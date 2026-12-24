@@ -107,7 +107,7 @@ fun ConverterScreen(
                     ) {
                         Icon(Icons.Rounded.UploadFile, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Upload Video or Audio File")
+                        Text("Pick Video or Audio from Phone")
                     }
 
                     if (state.isUploading) {

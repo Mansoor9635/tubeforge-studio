@@ -1,37 +1,38 @@
-# TubeForge Studio — Android App
+# TubeForge Studio — Standalone Android App
 
-Native Android application built with **Kotlin**, **Jetpack Compose**, **Material 3**, **OkHttp + SSE**, **DataStore**, and **Coil**.
+100% **independent native Android application** built with **Kotlin**, **Jetpack Compose**, **Material 3**, **youtubedl-android (`0.18.1`)**, **FFmpeg `7.1.1`**, **OkHttp**, and **Coil**.
+
+**No PC, Windows app, or remote server is required.** Everything — Python, `yt-dlp`, QuickJS (`libqjs.so`), and FFmpeg — runs directly inside the Android app on your phone.
 
 ## Features
 
-- **YouTube & Instagram Downloader**: Inspect and download YouTube videos/shorts/music and public Instagram posts, reels, TV videos, and multi-slide carousels (saved as ZIP).
-- **Android Share Sheet Integration**: Tap **Share → TubeForge Studio** directly inside the YouTube or Instagram app to auto-fill and inspect the link.
-- **Media Converter**: Pick any video/audio file from your phone to upload with live progress, inspect codecs/streams, and convert across all 13 TubeForge Studio formats.
-- **Queue & Library**: Monitor active jobs via real-time SSE updates (with automatic polling fallback), cancel running jobs, filter stored files (`All`, `Downloads`, `Converted`, `Uploads`), and save outputs straight to **`Downloads/TubeForgeStudio`** via Android `DownloadManager`.
-- **Configurable Backend**: Point the app to your PC over Wi-Fi (`http://<LAN-IP>:8000`), Android Emulator (`http://10.0.2.2:8000`), or a deployed Railway HTTPS server.
+- **Fully Standalone On-Device Processing:** Bundles embedded Python, `yt-dlp`, QuickJS, and FFmpeg `7.1.1` (`libx264`, `libx265`, `libvpx-vp9`, `libmp3lame`, `libopus`, `libvorbis`, `libaom`, `libdav1d`, `aac`, `flac`, `pcm_s16le`, `gif`) for `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+- **YouTube & Instagram Downloader:** Inspect and download YouTube videos/shorts/music and public Instagram posts, reels, TV videos, photos (OpenGraph fallback), and multi-slide carousels (packaged as `.zip`).
+- **Android Share Sheet Integration:** Tap **Share → TubeForge Studio** inside the YouTube or Instagram app to auto-fill and inspect the link.
+- **On-Device Media Converter:** Pick any video or audio file from your phone, inspect codecs/resolution/duration/bitrate with FFmpeg, trim clips, strip audio, adjust resolution/FPS/bitrate, and convert across all 13 TubeForge Studio formats.
+- **Queue, Library, Save & Share:** Track live conversion/download progress, cancel active jobs, filter stored files (`All`, `Downloads`, `Converted`, `Uploads`), save straight to **`Downloads/TubeForgeStudio`** via `MediaStore.Downloads`, or share directly via `FileProvider`.
+- **Built-in `yt-dlp` Updater:** Update `yt-dlp` directly from **Settings → Update yt-dlp Engine** whenever YouTube or Instagram updates stream formats — no APK reinstall needed.
+- **Self-Healing First Launch:** Automatically recovers if first-launch FFmpeg package extraction is ever interrupted.
+
+## Requirements
+
+- **Android 8.0+** (`minSdk 26`, `targetSdk 35`)
+- Supported ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`
 
 ## How to Build the APK
 
 ### Option 1 — Android Studio
 1. Open the `android/` folder in **Android Studio** (Ladybug or newer).
-2. Let Gradle sync (uses AGP `8.7.3`, Kotlin `2.0.21`, compileSdk `35`, JDK `17`).
+2. Let Gradle sync (uses AGP `8.7.3`, Kotlin `2.0.21`, `compileSdk 35`, JDK `17`).
 3. Click **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-4. Find the generated APK at `android/app/build/outputs/apk/debug/app-debug.apk`.
+4. Find the APK at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-### Option 2 — GitHub Actions (No Local Android SDK Required)
-Push this repository to GitHub (the workflow [.github/workflows/android-apk.yml](../.github/workflows/android-apk.yml) runs automatically or manually via **Actions → Build Android APK → Run workflow**) and download the **`TubeForgeStudio-debug-apk`** artifact.
-
-### Option 3 — Install Web App Directly (PWA)
-Open your running TubeForge Studio server URL in **Chrome for Android**, tap the menu (`⋮`), and select **Add to Home screen / Install app**.
-
-## Connecting Your Phone to Your PC
-
-Start TubeForge Studio on your Windows PC binding to all LAN interfaces:
-
+### Option 2 — Command Line (Gradle Wrapper)
 ```powershell
-$env:YTMS_HOST = "0.0.0.0"
-$env:YTMS_PORT = "8000"
-.\.venv\Scripts\python.exe run.py
+$env:JAVA_HOME = "C:\path\to\jdk-17"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+cd android
+.\gradlew.bat assembleDebug
 ```
 
-In the Android app's **Settings** tab, set the **Server Base URL** to `http://<your-pc-lan-ip>:8000` (find your IP with `ipconfig`) and tap **Save & Test Connection**.
+> `useLegacyPackaging = true` and `android:extractNativeLibs="true"` are enabled intentionally so Android unpacks the embedded Python and FFmpeg executables to `nativeLibraryDir` with execute permission.

@@ -1,0 +1,885 @@
+package com.tubeforge.studio.engine
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.tubeforge.studio.data.ConvertRequest
+import com.tubeforge.studio.data.FormatOption
+import com.tubeforge.studio.data.HealthStatus
+import com.tubeforge.studio.data.LocalStorageStore
+import com.tubeforge.studio.data.MediaCarouselItem
+import com.tubeforge.studio.data.MediaDownloadRequest
+import com.tubeforge.studio.data.MediaFileRecord
+import com.tubeforge.studio.data.MediaProbeInfo
+import com.tubeforge.studio.data.MediaSourceInfo
+import com.tubeforge.studio.data.NON_CONVERTIBLE_EXTS
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+class LocalTubeForgeEngine(
+    private val context: Context,
+    val store: LocalStorageStore,
+) {
+    private val initMutex = Mutex()
+    private val json = Json { ignoreUnknownKeys = true }
+    val ffmpeg = LocalFfmpegEngine(context)
+
+    @Volatile
+    private var initialized = false
+
+    private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
+    private val activeProcesses = ConcurrentHashMap<String, Process>()
+    private val activeYtDlpIds = ConcurrentHashMap<String, String>()
+
+    private val speedRegex = Regex("""at\s+([\d.]+\s*[KMG]?i?B/s)""", RegexOption.IGNORE_CASE)
+
+    suspend fun initialize(): HealthStatus = withContext(Dispatchers.IO) {
+        initMutex.withLock {
+            if (!initialized) {
+                // Recover automatically if a prior first-launch extraction was interrupted mid-unzip
+                val ffmpegPkgDir = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg")
+                val ffmpegLibDir = File(ffmpegPkgDir, "usr/lib")
+                val hasCorruptLib = ffmpegLibDir.isDirectory && ffmpegLibDir.listFiles()
+                    ?.any { it.isFile && it.name.startsWith("libav") && it.length() == 0L } == true
+                if (hasCorruptLib) {
+                    ffmpegPkgDir.deleteRecursively()
+                }
+                YoutubeDL.getInstance().init(context.applicationContext)
+                FFmpeg.getInstance().init(context.applicationContext)
+                store.clearTempDirs()
+                initialized = true
+            }
+        }
+        getHealth()
+    }
+
+    fun getHealth(): HealthStatus {
+        val ytVer = runCatching {
+            YoutubeDL.getInstance().versionName(context) ?: YoutubeDL.getInstance().version(context)
+        }.getOrNull()
+        val ffReady = ffmpeg.isAvailable()
+        return HealthStatus(
+            status = if (initialized && ffReady) "ok" else "degraded",
+            ytDlpAvailable = initialized,
+            ytDlpVersion = ytVer ?: if (initialized) "bundled" else null,
+            ffmpegAvailable = ffReady,
+            ffmpegPath = if (ffReady) ffmpeg.ffmpegExecutable().absolutePath else null,
+            profiles = ConversionProfiles.DESCRIPTORS,
+        )
+    }
+
+    suspend fun updateYtDlp(): Pair<String, HealthStatus> = withContext(Dispatchers.IO) {
+        initialize()
+        val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+        val label = when (status) {
+            YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to latest version"
+            YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date"
+            else -> "yt-dlp update check finished"
+        }
+        label to getHealth()
+    }
+
+    fun cancelJob(jobId: String) {
+        cancelFlags[jobId]?.set(true)
+        activeYtDlpIds[jobId]?.let { ytdlpId ->
+            runCatching { YoutubeDL.getInstance().destroyProcessById(ytdlpId) }
+        }
+        activeProcesses[jobId]?.let { proc ->
+            if (proc.isAlive) proc.destroy()
+        }
+    }
+
+    suspend fun inspectMedia(rawUrl: String): MediaSourceInfo = withContext(Dispatchers.IO) {
+        initialize()
+        val (url, platform) = LocalValidators.validateMediaUrl(rawUrl)
+
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--dump-single-json")
+            addOption("--no-warnings")
+            addOption("--skip-download")
+            if (platform == "youtube") {
+                addOption("--no-playlist")
+            }
+        }
+
+        val response = try {
+            YoutubeDL.getInstance().execute(request)
+        } catch (exc: Exception) {
+            val msg = exc.message.orEmpty()
+            if (platform == "instagram") {
+                val lower = msg.lowercase()
+                if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
+                    val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
+                    return@withContext LocalInstagramHelper.buildInfoFromOg(url, tags)
+                }
+                throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
+            }
+            throw IOException("Could not inspect URL: $msg")
+        }
+
+        val rawJson = response.out.lineSequence().lastOrNull { it.trimStart().startsWith("{") }?.trim()
+        if (rawJson.isNullOrBlank()) {
+            if (platform == "instagram") {
+                val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
+                return@withContext LocalInstagramHelper.buildInfoFromOg(url, tags)
+            }
+            throw IOException("Unable to extract video information from the provided URL.")
+        }
+
+        val root = json.parseToJsonElement(rawJson).jsonObject
+        if (platform == "instagram") {
+            parseInstagramInfo(url, root)
+        } else {
+            parseYouTubeInfo(url, root)
+        }
+    }
+
+    private fun parseYouTubeInfo(url: String, info: JsonObject): MediaSourceInfo {
+        val rawFormats = info["formats"]?.jsonArrayOrNull() ?: JsonArray(emptyList())
+        val heightsSeen = mutableSetOf<Int>()
+        val selectedFormats = mutableListOf<FormatOption>()
+
+        for (elem in rawFormats) {
+            val fmt = elem as? JsonObject ?: continue
+            val vcodec = fmt.str("vcodec")
+            val acodec = fmt.str("acodec")
+            val hasVideo = !vcodec.isNullOrBlank() && vcodec != "none"
+            val hasAudio = !acodec.isNullOrBlank() && acodec != "none"
+            val height = fmt.int("height")
+            if (hasVideo && height != null && height >= 144) heightsSeen.add(height)
+            if (!hasVideo && !hasAudio) continue
+            val ext = fmt.str("ext").orEmpty()
+            if (ext == "mhtml") continue
+            val filesize = fmt.long("filesize") ?: fmt.long("filesize_approx")
+            val fps = fmt.dbl("fps")
+            val label = when {
+                hasVideo && height != null -> "${height}p${if (fps != null) " ${fps.toInt()}fps" else ""} (${ext.uppercase()})"
+                hasAudio && !hasVideo -> fmt.dbl("abr")?.let { "Audio ${it.toInt()}kbps (${ext.uppercase()})" } ?: "Audio (${ext.uppercase()})"
+                else -> fmt.str("format_note") ?: ext.uppercase()
+            }
+            selectedFormats.add(
+                FormatOption(
+                    formatId = fmt.str("format_id").orEmpty(),
+                    label = label,
+                    ext = ext,
+                    height = height,
+                    fps = fps,
+                    filesize = filesize,
+                    hasVideo = hasVideo,
+                    hasAudio = hasAudio,
+                    vcodec = if (vcodec == "none") null else vcodec,
+                    acodec = if (acodec == "none") null else acodec,
+                )
+            )
+        }
+
+        val standardTiers = listOf(2160, 1440, 1080, 720, 480, 360)
+        val available = standardTiers.filter { tier -> heightsSeen.any { it >= tier } }.map { it.toString() }
+        val qualityChoices = if (available.isNotEmpty()) listOf("best") + available else listOf("best", "1080", "720", "480", "360")
+        val duration = info.dbl("duration")
+        var desc = info.str("description").orEmpty()
+        if (desc.length > 320) desc = desc.take(317).trimEnd() + "..."
+
+        selectedFormats.sortWith(
+            compareByDescending<FormatOption> { if (it.hasVideo) 1 else 0 }
+                .thenByDescending { it.height ?: 0 }
+                .thenByDescending { it.filesize ?: 0L }
+        )
+
+        return MediaSourceInfo(
+            videoId = info.str("id").orEmpty(),
+            title = info.str("title") ?: "Untitled Video",
+            uploader = info.str("uploader") ?: info.str("channel"),
+            duration = duration,
+            durationString = info.str("duration_string") ?: LocalValidators.formatDuration(duration),
+            viewCount = info.long("view_count"),
+            uploadDate = info.str("upload_date"),
+            thumbnail = info.str("thumbnail"),
+            webpageUrl = info.str("webpage_url") ?: url,
+            description = desc.ifBlank { null },
+            qualityChoices = qualityChoices,
+            formats = selectedFormats.take(24),
+            platform = "youtube",
+            mediaType = "video",
+            itemCount = 1,
+        )
+    }
+
+    private fun entryIsVideo(entry: JsonObject): Boolean {
+        val vcodec = entry.str("vcodec")
+        if (!vcodec.isNullOrBlank() && vcodec != "none") return true
+        val ext = entry.str("ext").orEmpty().lowercase()
+        if (ext in setOf("mp4", "mov", "webm", "mkv")) return true
+        val formats = entry["formats"]?.jsonArrayOrNull() ?: return false
+        return formats.any { elem ->
+            val f = elem as? JsonObject ?: return@any false
+            val vc = f.str("vcodec")
+            !vc.isNullOrBlank() && vc != "none"
+        }
+    }
+
+    private fun parseInstagramInfo(url: String, info: JsonObject): MediaSourceInfo {
+        val entries = info["entries"]?.jsonArrayOrNull()?.mapNotNull { it as? JsonObject }.orEmpty()
+        if (entries.size > 1) {
+            val heightsSeen = mutableSetOf<Int>()
+            val items = entries.mapIndexed { idx, entry ->
+                val isVid = entryIsVideo(entry)
+                val h = entry.int("height")
+                if (h != null && h >= 144) heightsSeen.add(h)
+                MediaCarouselItem(
+                    index = idx + 1,
+                    kind = if (isVid) "video" else "image",
+                    thumbnail = entry.str("thumbnail"),
+                    width = entry.int("width"),
+                    height = h,
+                    duration = entry.dbl("duration"),
+                )
+            }
+            val available = listOf(1080, 720, 480, 360).filter { t -> heightsSeen.any { it >= t } }.map { it.toString() }
+            var desc = info.str("description").orEmpty()
+            if (desc.length > 320) desc = desc.take(317).trimEnd() + "..."
+            return MediaSourceInfo(
+                videoId = info.str("id") ?: LocalInstagramHelper.extractShortcode(url),
+                title = info.str("title") ?: "Instagram Carousel (${entries.size} items)",
+                uploader = info.str("uploader") ?: info.str("channel"),
+                durationString = "${entries.size} items",
+                viewCount = info.long("view_count") ?: info.long("like_count"),
+                thumbnail = items.firstOrNull()?.thumbnail ?: info.str("thumbnail"),
+                webpageUrl = info.str("webpage_url") ?: url,
+                description = desc.ifBlank { null },
+                qualityChoices = if (available.isNotEmpty()) listOf("best") + available else listOf("best"),
+                formats = listOf(
+                    FormatOption(
+                        formatId = "carousel_zip",
+                        label = "All ${entries.size} Slides (ZIP)",
+                        ext = "zip",
+                        hasVideo = items.any { it.kind == "video" },
+                        hasAudio = items.any { it.kind == "video" },
+                    )
+                ),
+                platform = "instagram",
+                mediaType = "carousel",
+                itemCount = entries.size,
+                items = items,
+            )
+        }
+
+        val single = entries.firstOrNull() ?: info
+        val isVid = entryIsVideo(single)
+        val rawFormats = single["formats"]?.jsonArrayOrNull() ?: JsonArray(emptyList())
+        val heightsSeen = mutableSetOf<Int>()
+        val selectedFormats = mutableListOf<FormatOption>()
+        for (elem in rawFormats) {
+            val fmt = elem as? JsonObject ?: continue
+            val vc = fmt.str("vcodec")
+            val ac = fmt.str("acodec")
+            val hasV = !vc.isNullOrBlank() && vc != "none"
+            val hasA = !ac.isNullOrBlank() && ac != "none"
+            val h = fmt.int("height")
+            if (hasV && h != null && h >= 144) heightsSeen.add(h)
+            val ext = fmt.str("ext").orEmpty()
+            if (ext.isBlank() || ext == "mhtml") continue
+            selectedFormats.add(
+                FormatOption(
+                    formatId = fmt.str("format_id").orEmpty(),
+                    label = if (hasV && h != null) "${h}p (${ext.uppercase()})" else "Media (${ext.uppercase()})",
+                    ext = ext,
+                    height = h,
+                    fps = fmt.dbl("fps"),
+                    filesize = fmt.long("filesize"),
+                    hasVideo = hasV,
+                    hasAudio = hasA,
+                    vcodec = if (vc == "none") null else vc,
+                    acodec = if (ac == "none") null else ac,
+                )
+            )
+        }
+        val available = listOf(1080, 720, 480, 360).filter { t -> heightsSeen.any { it >= t } }.map { it.toString() }
+        val duration = single.dbl("duration")
+        var desc = single.str("description") ?: info.str("description").orEmpty()
+        if (desc.length > 320) desc = desc.take(317).trimEnd() + "..."
+        val thumb = single.str("thumbnail") ?: info.str("thumbnail")
+
+        return MediaSourceInfo(
+            videoId = single.str("id") ?: LocalInstagramHelper.extractShortcode(url),
+            title = single.str("title") ?: info.str("title") ?: "Instagram Post ${LocalInstagramHelper.extractShortcode(url)}",
+            uploader = single.str("uploader") ?: info.str("uploader") ?: info.str("channel"),
+            duration = duration,
+            durationString = single.str("duration_string") ?: LocalValidators.formatDuration(duration),
+            viewCount = single.long("view_count") ?: single.long("like_count"),
+            thumbnail = thumb,
+            webpageUrl = info.str("webpage_url") ?: url,
+            description = desc.ifBlank { null },
+            qualityChoices = if (available.isNotEmpty()) listOf("best") + available else listOf("best"),
+            formats = selectedFormats.take(16),
+            platform = "instagram",
+            mediaType = if (isVid) "video" else "image",
+            itemCount = 1,
+            items = listOf(
+                MediaCarouselItem(
+                    index = 1,
+                    kind = if (isVid) "video" else "image",
+                    thumbnail = thumb,
+                    width = single.int("width"),
+                    height = single.int("height"),
+                    duration = duration,
+                )
+            ),
+        )
+    }
+
+    suspend fun runDownloadJob(
+        jobId: String,
+        req: MediaDownloadRequest,
+        platform: String,
+        titleHint: String?,
+        thumbnailHint: String?,
+        onUpdate: (com.tubeforge.studio.data.JobRecord) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val cancelFlag = AtomicBoolean(false)
+        cancelFlags[jobId] = cancelFlag
+
+        fun updateJob(
+            status: String,
+            stageLabel: String,
+            progress: Double,
+            title: String? = null,
+            speed: String? = null,
+            eta: String? = null,
+            error: String? = null,
+            thumbnail: String? = null,
+            targetFormat: String? = null,
+            outputFileId: String? = null,
+            outputFilename: String? = null,
+            outputSizeBytes: Long? = null,
+        ) {
+            val prev = store.getJob(jobId) ?: return
+            val next = prev.copy(
+                status = status,
+                title = title ?: prev.title,
+                stageLabel = stageLabel,
+                progress = progress,
+                speed = speed,
+                eta = eta,
+                error = error,
+                thumbnail = thumbnail ?: prev.thumbnail,
+                targetFormat = targetFormat ?: prev.targetFormat,
+                outputFileId = outputFileId ?: prev.outputFileId,
+                outputFilename = outputFilename ?: prev.outputFilename,
+                outputSizeBytes = outputSizeBytes ?: prev.outputSizeBytes,
+                updatedAt = Instant.now().toString(),
+            )
+            store.upsertJob(next)
+            onUpdate(next)
+        }
+
+        val jobTmp = File(store.downloadsDir, "_tmp_${UUID.randomUUID().toString().replace("-", "").take(12)}").apply {
+            mkdirs()
+        }
+
+        try {
+            initialize()
+            val (startSec, endSec) = LocalValidators.validateTrimRange(req.startTime, req.endTime)
+            val isInstagram = platform == "instagram"
+            var resolvedTitle = titleHint?.takeIf { it.isNotBlank() }
+                ?: if (isInstagram) "Instagram Post ${LocalInstagramHelper.extractShortcode(req.url)}" else "YouTube Media"
+            var resolvedThumb = thumbnailHint
+
+            val isOriginal = req.targetFormat == "original"
+            val profile = if (!isOriginal) ConversionProfiles.ALL[req.targetFormat] else null
+            if (!isOriginal && profile == null) {
+                throw IllegalArgumentException("Unsupported output format: ${req.targetFormat}")
+            }
+            if (req.mode == "audio" && profile?.kind != "audio") {
+                throw IllegalArgumentException("Audio mode requires an audio format (mp3, m4a, wav, flac, ogg, opus).")
+            }
+
+            val needsPostConvert = !isOriginal && (
+                req.mode == "audio"
+                    || req.reencodeForCompatibility
+                    || startSec != null
+                    || endSec != null
+                    || req.targetFormat !in setOf("mp4", "mkv", "webm")
+                )
+            val dlWeight = if (needsPostConvert) 0.62 else 0.96
+
+            updateJob("inspecting", "Preparing ${if (isInstagram) "Instagram" else "YouTube"} download...", 3.0, title = resolvedTitle, thumbnail = resolvedThumb)
+
+            // Fetch metadata quickly if title/thumb not already known
+            if (titleHint.isNullOrBlank()) {
+                runCatching { inspectMedia(req.url) }.onSuccess { meta ->
+                    if (meta.title.isNotBlank()) resolvedTitle = meta.title
+                    if (!meta.thumbnail.isNullOrBlank()) resolvedThumb = meta.thumbnail
+                }
+            }
+            if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
+
+            val ytdlpProcessId = "yt_$jobId"
+            activeYtDlpIds[jobId] = ytdlpProcessId
+
+            val heightFilter = if (req.quality in setOf("best", "original")) "" else "[height<=${req.quality.toInt()}]"
+            val formatSelector = when {
+                req.mode == "audio" -> "bestaudio/best"
+                !isInstagram && req.targetFormat == "mp4" && !needsPostConvert ->
+                    "bestvideo${heightFilter}[ext=mp4]+bestaudio[ext=m4a]/bestvideo${heightFilter}+bestaudio/best${heightFilter}/best"
+                else -> "bestvideo${heightFilter}+bestaudio/best${heightFilter}/best"
+            }
+
+            val dlReq = YoutubeDLRequest(req.url).apply {
+                addOption("--no-warnings")
+                addOption("-f", formatSelector)
+                if (isInstagram) {
+                    addOption("-o", File(jobTmp, "slide_%(autonumber)02d.%(ext)s").absolutePath)
+                } else {
+                    addOption("--no-playlist")
+                    addOption("-o", File(jobTmp, "source.%(ext)s").absolutePath)
+                    if (!needsPostConvert && req.targetFormat in setOf("mp4", "mkv", "webm")) {
+                        addOption("--merge-output-format", req.targetFormat)
+                    } else if (req.mode != "audio") {
+                        addOption("--merge-output-format", "mkv")
+                    }
+                }
+            }
+
+            updateJob("downloading", "Downloading: $resolvedTitle", 5.0, title = resolvedTitle, thumbnail = resolvedThumb)
+
+            var usedOgFallback = false
+            try {
+                YoutubeDL.getInstance().execute(dlReq, ytdlpProcessId) { progress, etaInSeconds, line ->
+                    if (cancelFlag.get()) {
+                        runCatching { YoutubeDL.getInstance().destroyProcessById(ytdlpProcessId) }
+                        return@execute
+                    }
+                    val speed = speedRegex.find(line)?.groupValues?.get(1)
+                    val pct = if (progress >= 0f) {
+                        (progress.toDouble() * dlWeight).coerceIn(5.0, 96.0)
+                    } else {
+                        store.getJob(jobId)?.progress ?: 5.0
+                    }
+                    val etaStr = if (etaInSeconds >= 0L) LocalValidators.formatDuration(etaInSeconds.toDouble()) else null
+                    updateJob(
+                        status = "downloading",
+                        stageLabel = "Downloading: $resolvedTitle",
+                        progress = kotlin.math.round(pct * 10.0) / 10.0,
+                        speed = speed,
+                        eta = etaStr,
+                    )
+                }
+            } catch (exc: YoutubeDL.CanceledException) {
+                throw InterruptedException("Download cancelled by user.")
+            } catch (exc: Exception) {
+                if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
+                val msg = exc.message.orEmpty()
+                if (isInstagram) {
+                    val lower = msg.lowercase()
+                    if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
+                        usedOgFallback = true
+                    } else {
+                        throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
+                    }
+                } else {
+                    throw exc
+                }
+            } finally {
+                activeYtDlpIds.remove(jobId)
+            }
+
+            if (usedOgFallback) {
+                val tags = LocalInstagramHelper.fetchPublicOgInfo(req.url)
+                resolvedTitle = (tags["og:title"] ?: resolvedTitle).trim()
+                val ogImage = tags["og:image"]
+                val ogVideo = tags["og:video"]
+                if (!ogImage.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogImage)) {
+                    resolvedThumb = ogImage
+                }
+                when {
+                    !ogVideo.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogVideo) -> {
+                        updateJob("downloading", "Downloading: $resolvedTitle", 40.0, title = resolvedTitle, thumbnail = resolvedThumb)
+                        LocalInstagramHelper.downloadCdnAsset(ogVideo, jobTmp, "slide_01", "video")
+                    }
+                    !ogImage.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogImage) -> {
+                        if (req.mode == "audio") {
+                            throw IllegalArgumentException("This Instagram post is an image — select Original format instead of Audio Only.")
+                        }
+                        updateJob("downloading", "Downloading: $resolvedTitle", 45.0, title = resolvedTitle, thumbnail = resolvedThumb)
+                        LocalInstagramHelper.downloadCdnAsset(ogImage, jobTmp, "slide_01", "image")
+                    }
+                    else -> throw IOException("No downloadable public photo or video was found in this Instagram post.")
+                }
+            }
+
+            if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
+
+            val downloadedFiles = jobTmp.listFiles()
+                ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+                ?.sortedBy { it.name }
+                .orEmpty()
+
+            if (downloadedFiles.isEmpty()) {
+                throw IOException("Download finished without producing a media file.")
+            }
+
+            val safeStem = LocalValidators.sanitizeFilename(resolvedTitle, fallback = if (isInstagram) "instagram_media" else "youtube_media")
+            val unique = UUID.randomUUID().toString().replace("-", "").take(6)
+
+            // Multi-slide Instagram carousel -> ZIP archive
+            if (downloadedFiles.size > 1) {
+                val zipFile = File(store.downloadsDir, "${safeStem}_$unique.zip")
+                updateJob("converting", "Packaging ${downloadedFiles.size} slides into ZIP...", 88.0, title = resolvedTitle)
+                LocalInstagramHelper.packageCarouselZip(downloadedFiles, zipFile, safeStem)
+                val displayName = "$safeStem.zip"
+                val rec = store.registerFile(zipFile, "download", displayName, "application/zip", null)
+                updateJob(
+                    status = "completed",
+                    stageLabel = "Ready to save",
+                    progress = 100.0,
+                    title = resolvedTitle,
+                    thumbnail = resolvedThumb,
+                    targetFormat = "zip",
+                    outputFileId = rec.fileId,
+                    outputFilename = rec.filename,
+                    outputSizeBytes = rec.sizeBytes,
+                )
+                return@withContext
+            }
+
+            val sourceFile = downloadedFiles.first()
+            val actualExt = sourceFile.extension.lowercase().ifBlank { "mp4" }
+
+            // Native image post
+            if (actualExt in setOf("jpg", "jpeg", "png", "webp")) {
+                if (req.mode == "audio") {
+                    throw IllegalArgumentException("This Instagram post is an image — choose Original format instead of Audio Only.")
+                }
+                val finalImg = File(store.downloadsDir, "${safeStem}_$unique.$actualExt")
+                moveFile(sourceFile, finalImg)
+                val displayName = "$safeStem.$actualExt"
+                val rec = store.registerFile(finalImg, "download", displayName, LocalValidators.guessMimeType(displayName), null)
+                updateJob(
+                    status = "completed",
+                    stageLabel = "Ready to save",
+                    progress = 100.0,
+                    title = resolvedTitle,
+                    thumbnail = resolvedThumb,
+                    targetFormat = actualExt,
+                    outputFileId = rec.fileId,
+                    outputFilename = rec.filename,
+                    outputSizeBytes = rec.sizeBytes,
+                )
+                return@withContext
+            }
+
+            // Original video (no FFmpeg conversion)
+            if (isOriginal || (!needsPostConvert && actualExt == profile?.ext)) {
+                val outExt = if (isOriginal) actualExt else profile!!.ext
+                val finalFile = File(store.downloadsDir, "${safeStem}_$unique.$outExt")
+                moveFile(sourceFile, finalFile)
+                val displayName = "$safeStem.$outExt"
+                val probe = runCatching { ffmpeg.probeMedia(finalFile, displayName = displayName, source = "download") }.getOrNull()
+                val rec = store.registerFile(finalFile, "download", displayName, LocalValidators.guessMimeType(displayName), probe)
+                updateJob(
+                    status = "completed",
+                    stageLabel = "Ready to save",
+                    progress = 100.0,
+                    title = resolvedTitle,
+                    thumbnail = resolvedThumb,
+                    targetFormat = outExt,
+                    outputFileId = rec.fileId,
+                    outputFilename = rec.filename,
+                    outputSizeBytes = rec.sizeBytes,
+                )
+                return@withContext
+            }
+
+            // Post-convert / audio extract / trim via bundled Android FFmpeg
+            val targetProfile = profile!!
+            val finalFile = File(store.downloadsDir, "${safeStem}_$unique.${targetProfile.ext}")
+            val srcProbe = runCatching { ffmpeg.probeMedia(sourceFile) }.getOrNull()
+            val expectedDur = computeExpectedDuration(srcProbe?.duration, startSec, endSec)
+            val cmd = ConversionProfiles.buildFfmpegCommand(
+                ffmpegExe = ffmpeg.ffmpegExecutable().absolutePath,
+                inputFile = sourceFile,
+                outputFile = finalFile,
+                targetFormat = req.targetFormat,
+                qualityPreset = req.qualityPreset,
+                resolution = "original",
+                audioBitrate = req.audioBitrate,
+                startSec = startSec,
+                endSec = endSec,
+            )
+
+            updateJob("converting", "Converting to ${targetProfile.label}...", 65.0, title = resolvedTitle)
+            ffmpeg.runConversion(
+                cmd = cmd,
+                outputFile = finalFile,
+                expectedDurationSec = expectedDur,
+                isCancelled = cancelFlag,
+                registerProcess = { proc ->
+                    if (proc == null) activeProcesses.remove(jobId) else activeProcesses[jobId] = proc
+                },
+                onProgress = { pct, speed ->
+                    val scaled = (62.0 + pct * 0.37).coerceAtMost(99.0)
+                    updateJob("converting", "Converting to ${targetProfile.label}...", kotlin.math.round(scaled * 10.0) / 10.0, speed = speed)
+                },
+            )
+
+            val displayName = "$safeStem.${targetProfile.ext}"
+            val outProbe = runCatching { ffmpeg.probeMedia(finalFile, displayName = displayName, source = "download") }.getOrNull()
+            val rec = store.registerFile(finalFile, "download", displayName, LocalValidators.guessMimeType(displayName), outProbe)
+            updateJob(
+                status = "completed",
+                stageLabel = "Ready to save",
+                progress = 100.0,
+                title = resolvedTitle,
+                thumbnail = resolvedThumb,
+                targetFormat = targetProfile.ext,
+                outputFileId = rec.fileId,
+                outputFilename = rec.filename,
+                outputSizeBytes = rec.sizeBytes,
+            )
+        } catch (_: InterruptedException) {
+            updateJob("cancelled", "Cancelled", store.getJob(jobId)?.progress ?: 0.0, error = "Cancelled by user.")
+        } catch (exc: Exception) {
+            if (!cancelFlag.get()) {
+                updateJob("failed", "Failed", store.getJob(jobId)?.progress ?: 0.0, error = exc.message ?: "Download failed.")
+            }
+        } finally {
+            cancelFlags.remove(jobId)
+            activeProcesses.remove(jobId)
+            activeYtDlpIds.remove(jobId)
+            jobTmp.deleteRecursively()
+        }
+    }
+
+    suspend fun importLocalFile(
+        resolver: ContentResolver,
+        uri: Uri,
+        onProgress: (Float, String) -> Unit,
+    ): MediaFileRecord = withContext(Dispatchers.IO) {
+        initialize()
+        var displayName = "media_file"
+        var totalBytes = -1L
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nIdx >= 0) displayName = cursor.getString(nIdx) ?: displayName
+                if (sIdx >= 0) totalBytes = cursor.getLong(sIdx)
+            }
+        }
+
+        val rawExt = displayName.substringAfterLast('.', "").lowercase()
+        val ext = if (rawExt.isNotBlank()) rawExt else "mp4"
+        val stem = LocalValidators.sanitizeFilename(displayName.substringBeforeLast('.'), fallback = "media_file")
+        val unique = UUID.randomUUID().toString().replace("-", "").take(6)
+        val destFile = File(store.uploadsDir, "${stem}_$unique.$ext")
+
+        onProgress(0f, "Importing $displayName...")
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destFile).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var copied = 0L
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        out.write(buf, 0, read)
+                        copied += read
+                        if (totalBytes > 0L) {
+                            onProgress((copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 0.95f), "Importing $displayName...")
+                        }
+                    }
+                }
+            } ?: throw IOException("Unable to read selected file.")
+
+            if (!destFile.isFile || destFile.length() == 0L) {
+                throw IOException("Selected file is empty.")
+            }
+
+            onProgress(0.98f, "Inspecting media streams...")
+            val cleanName = "$stem.$ext"
+            val probe = ffmpeg.probeMedia(destFile, displayName = cleanName, source = "upload")
+            if (probe.videoCodec == null && probe.audioCodec == null) {
+                throw IllegalArgumentException("No valid audio or video streams detected in this file.")
+            }
+            val mime = resolver.getType(uri) ?: LocalValidators.guessMimeType(cleanName)
+            store.registerFile(destFile, "upload", cleanName, mime, probe)
+        } catch (exc: Exception) {
+            destFile.delete()
+            throw exc
+        }
+    }
+
+    suspend fun probeStoredFile(fileId: String): MediaProbeInfo = withContext(Dispatchers.IO) {
+        initialize()
+        val (record, file) = store.getFile(fileId) ?: throw IOException("Source media file not found.")
+        if (record.ext.lowercase() in NON_CONVERTIBLE_EXTS) {
+            throw IllegalArgumentException("Stream probing is only supported for video/audio files, not '.${record.ext}'.")
+        }
+        record.probe?.let { return@withContext it }
+        val probe = ffmpeg.probeMedia(file, fileId = fileId, displayName = record.filename, source = record.source)
+        store.updateFileProbe(fileId, probe)
+        probe
+    }
+
+    suspend fun runConversionJob(
+        jobId: String,
+        req: ConvertRequest,
+        onUpdate: (com.tubeforge.studio.data.JobRecord) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val cancelFlag = AtomicBoolean(false)
+        cancelFlags[jobId] = cancelFlag
+
+        fun updateJob(
+            status: String,
+            stageLabel: String,
+            progress: Double,
+            speed: String? = null,
+            error: String? = null,
+            outputFileId: String? = null,
+            outputFilename: String? = null,
+            outputSizeBytes: Long? = null,
+        ) {
+            val prev = store.getJob(jobId) ?: return
+            val next = prev.copy(
+                status = status,
+                stageLabel = stageLabel,
+                progress = progress,
+                speed = speed,
+                error = error,
+                outputFileId = outputFileId ?: prev.outputFileId,
+                outputFilename = outputFilename ?: prev.outputFilename,
+                outputSizeBytes = outputSizeBytes ?: prev.outputSizeBytes,
+                updatedAt = Instant.now().toString(),
+            )
+            store.upsertJob(next)
+            onUpdate(next)
+        }
+
+        try {
+            initialize()
+            val (sourceRec, sourceFile) = store.getFile(req.sourceFileId)
+                ?: throw IOException("Source media file not found.")
+            if (sourceRec.ext.lowercase() in NON_CONVERTIBLE_EXTS) {
+                throw IllegalArgumentException("Cannot convert '${sourceRec.filename}' — only video/audio files can be converted.")
+            }
+            val (startSec, endSec) = LocalValidators.validateTrimRange(req.startTime, req.endTime)
+            val profile = ConversionProfiles.ALL[req.targetFormat]
+                ?: throw IllegalArgumentException("Unsupported target format: ${req.targetFormat}")
+            val probe = sourceRec.probe ?: ffmpeg.probeMedia(sourceFile, sourceRec.fileId, sourceRec.filename, sourceRec.source)
+
+            if (probe.videoCodec == null && profile.kind != "audio") {
+                throw IllegalArgumentException("Source file has no video track. Choose an audio target format.")
+            }
+            if (probe.audioCodec == null && profile.kind == "audio") {
+                throw IllegalArgumentException("Source media has no audio stream to extract.")
+            }
+
+            val stem = LocalValidators.sanitizeFilename(sourceRec.filename.substringBeforeLast('.'), fallback = "converted_media")
+            val unique = UUID.randomUUID().toString().replace("-", "").take(6)
+            val outFile = File(store.convertedDir, "${stem}_$unique.${profile.ext}")
+            val expectedDur = computeExpectedDuration(probe.duration, startSec, endSec)
+            val cmd = ConversionProfiles.buildFfmpegCommand(
+                ffmpegExe = ffmpeg.ffmpegExecutable().absolutePath,
+                inputFile = sourceFile,
+                outputFile = outFile,
+                targetFormat = req.targetFormat,
+                qualityPreset = req.qualityPreset,
+                resolution = req.resolution,
+                audioBitrate = req.audioBitrate,
+                startSec = startSec,
+                endSec = endSec,
+                muteAudio = req.muteAudio,
+                fps = req.fps,
+            )
+
+            updateJob("converting", "Converting to ${profile.label}...", 1.0)
+            ffmpeg.runConversion(
+                cmd = cmd,
+                outputFile = outFile,
+                expectedDurationSec = expectedDur,
+                isCancelled = cancelFlag,
+                registerProcess = { proc ->
+                    if (proc == null) activeProcesses.remove(jobId) else activeProcesses[jobId] = proc
+                },
+                onProgress = { pct, speed ->
+                    updateJob("converting", "Converting to ${profile.label}...", pct, speed = speed)
+                },
+            )
+
+            val displayName = "$stem.${profile.ext}"
+            val outProbe = runCatching { ffmpeg.probeMedia(outFile, displayName = displayName, source = "converted") }.getOrNull()
+            val outRec = store.registerFile(outFile, "converted", displayName, LocalValidators.guessMimeType(displayName), outProbe)
+            updateJob(
+                status = "completed",
+                stageLabel = "Conversion complete",
+                progress = 100.0,
+                outputFileId = outRec.fileId,
+                outputFilename = outRec.filename,
+                outputSizeBytes = outRec.sizeBytes,
+            )
+        } catch (_: InterruptedException) {
+            updateJob("cancelled", "Cancelled", store.getJob(jobId)?.progress ?: 0.0, error = "Cancelled by user.")
+        } catch (exc: Exception) {
+            if (!cancelFlag.get()) {
+                updateJob("failed", "Failed", store.getJob(jobId)?.progress ?: 0.0, error = exc.message ?: "Conversion failed.")
+            }
+        } finally {
+            cancelFlags.remove(jobId)
+            activeProcesses.remove(jobId)
+        }
+    }
+
+    private fun computeExpectedDuration(duration: Double?, startSec: Double?, endSec: Double?): Double? {
+        if (startSec == null && endSec == null) return duration
+        val effStart = startSec ?: 0.0
+        val effEnd = endSec ?: duration ?: effStart
+        return if (effEnd > effStart) effEnd - effStart else duration
+    }
+
+    private fun moveFile(src: File, dest: File) {
+        if (!src.renameTo(dest)) {
+            src.inputStream().use { input ->
+                FileOutputStream(dest).use { out -> input.copyTo(out) }
+            }
+            src.delete()
+        }
+    }
+
+    private fun kotlinx.serialization.json.JsonElement.jsonArrayOrNull(): JsonArray? =
+        this as? JsonArray
+
+    private fun JsonObject.str(key: String): String? =
+        this[key]?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.int(key: String): Int? =
+        this[key]?.jsonPrimitive?.intOrNull
+
+    private fun JsonObject.long(key: String): Long? =
+        this[key]?.jsonPrimitive?.longOrNull
+
+    private fun JsonObject.dbl(key: String): Double? =
+        this[key]?.jsonPrimitive?.doubleOrNull
+}

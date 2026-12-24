@@ -1,33 +1,33 @@
 package com.tubeforge.studio.ui
 
 import android.app.Application
-import android.content.ContentResolver
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tubeforge.studio.data.ConvertRequest
 import com.tubeforge.studio.data.DownloadHelper
 import com.tubeforge.studio.data.HealthStatus
 import com.tubeforge.studio.data.JobRecord
+import com.tubeforge.studio.data.LocalStorageStore
 import com.tubeforge.studio.data.MediaDownloadRequest
 import com.tubeforge.studio.data.MediaFileRecord
 import com.tubeforge.studio.data.MediaProbeInfo
 import com.tubeforge.studio.data.MediaSourceInfo
 import com.tubeforge.studio.data.ProfileDescriptor
-import com.tubeforge.studio.data.ServerPreferences
-import com.tubeforge.studio.data.TubeForgeApi
+import com.tubeforge.studio.engine.ConversionProfiles
+import com.tubeforge.studio.engine.LocalTubeForgeEngine
+import com.tubeforge.studio.engine.LocalValidators
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.util.UUID
 
 enum class AppTab(val label: String) {
     DOWNLOAD("Download"),
@@ -38,10 +38,11 @@ enum class AppTab(val label: String) {
 
 data class TubeForgeUiState(
     val activeTab: AppTab = AppTab.DOWNLOAD,
-    val serverUrl: String = ServerPreferences.DEFAULT_SERVER_URL,
     val health: HealthStatus? = null,
-    val isConnecting: Boolean = false,
-    val connectionError: String? = null,
+    val isInitializing: Boolean = true,
+    val isUpdatingYtDlp: Boolean = false,
+    val engineError: String? = null,
+    val storageUsageBytes: Long = 0L,
     // Downloader
     val urlInput: String = "",
     val isInspecting: Boolean = false,
@@ -76,25 +77,81 @@ data class TubeForgeUiState(
     val libraryFilter: String = "all",
 ) {
     val profiles: List<ProfileDescriptor>
-        get() = health?.profiles.orEmpty()
+        get() = health?.profiles?.takeIf { it.isNotEmpty() } ?: ConversionProfiles.DESCRIPTORS
 }
 
 class TubeForgeViewModel(application: Application) : AndroidViewModel(application) {
-    private val prefs = ServerPreferences(application)
-    private val api = TubeForgeApi()
-    private val trackedJobs = mutableMapOf<String, Job>()
+    private val store = LocalStorageStore(application)
+    private val engine = LocalTubeForgeEngine(application, store)
+    private val activeJobCoroutines = mutableMapOf<String, Job>()
+    private var pendingSharedUrl: String? = null
 
-    private val _state = MutableStateFlow(TubeForgeUiState())
+    private val _state = MutableStateFlow(
+        TubeForgeUiState(
+            jobs = store.listJobs(),
+            files = store.listFiles(),
+            storageUsageBytes = store.totalStorageBytes(),
+        )
+    )
     val state: StateFlow<TubeForgeUiState> = _state.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     init {
+        initializeEngine()
+    }
+
+    fun initializeEngine() {
         viewModelScope.launch {
-            val savedUrl = prefs.serverUrlFlow.first()
-            _state.update { it.copy(serverUrl = savedUrl) }
-            connectAndRefresh(savedUrl)
+            _state.update { it.copy(isInitializing = true, engineError = null) }
+            runCatching { engine.initialize() }
+                .onSuccess { health ->
+                    _state.update {
+                        it.copy(
+                            health = health,
+                            isInitializing = false,
+                            engineError = null,
+                            storageUsageBytes = store.totalStorageBytes(),
+                        )
+                    }
+                    val queuedUrl = pendingSharedUrl
+                    pendingSharedUrl = null
+                    if (!queuedUrl.isNullOrBlank()) {
+                        inspectCurrentUrl()
+                    }
+                }
+                .onFailure { exc ->
+                    _state.update {
+                        it.copy(
+                            isInitializing = false,
+                            engineError = "Engine initialization failed: ${exc.message}",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun updateYtDlpEngine() {
+        viewModelScope.launch {
+            _state.update { it.copy(isUpdatingYtDlp = true) }
+            runCatching { engine.updateYtDlp() }
+                .onSuccess { (msg, health) ->
+                    _state.update { it.copy(isUpdatingYtDlp = false, health = health) }
+                    _messages.tryEmit(msg)
+                }
+                .onFailure { exc ->
+                    _state.update { it.copy(isUpdatingYtDlp = false) }
+                    _messages.tryEmit("Update failed: ${exc.message}")
+                }
+        }
+    }
+
+    fun clearTemporaryCache() {
+        viewModelScope.launch {
+            store.clearTempDirs()
+            _state.update { it.copy(storageUsageBytes = store.totalStorageBytes()) }
+            _messages.tryEmit("Temporary files cleared")
         }
     }
 
@@ -107,7 +164,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun handleSharedUrl(sharedText: String) {
-        val urlMatch = Regex("https?://\\S+").find(sharedText)?.value ?: return
+        val urlMatch = Regex("""https?://\S+""").find(sharedText)?.value ?: return
         _state.update {
             it.copy(
                 activeTab = AppTab.DOWNLOAD,
@@ -115,60 +172,20 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 inspectedInfo = null,
             )
         }
-        if (_state.value.health != null) {
+        if (_state.value.health != null && !_state.value.isInitializing) {
             inspectCurrentUrl()
-        }
-    }
-
-    fun saveAndConnectServer(rawUrl: String) {
-        viewModelScope.launch {
-            val cleaned = prefs.saveServerUrl(rawUrl)
-            _state.update { it.copy(serverUrl = cleaned) }
-            connectAndRefresh(cleaned)
-        }
-    }
-
-    fun connectAndRefresh(url: String = _state.value.serverUrl) {
-        viewModelScope.launch {
-            _state.update { it.copy(isConnecting = true, connectionError = null) }
-            try {
-                val health = api.health(url)
-                val jobs = api.listJobs(url)
-                val files = api.listFiles(url)
-                _state.update {
-                    it.copy(
-                        health = health,
-                        jobs = jobs,
-                        files = files,
-                        isConnecting = false,
-                        connectionError = null,
-                    )
-                }
-                jobs.filterNot { it.isTerminal }.forEach { trackJob(it.jobId) }
-                _messages.tryEmit("Connected to TubeForge Studio")
-            } catch (exc: Exception) {
-                _state.update {
-                    it.copy(
-                        health = null,
-                        isConnecting = false,
-                        connectionError = exc.message ?: "Could not reach server at $url",
-                    )
-                }
-            }
+        } else {
+            pendingSharedUrl = urlMatch
         }
     }
 
     fun refreshLibraryAndJobs() {
-        val url = _state.value.serverUrl
-        viewModelScope.launch {
-            runCatching {
-                val jobs = api.listJobs(url)
-                val files = api.listFiles(url)
-                _state.update { it.copy(jobs = jobs, files = files) }
-                jobs.filterNot { it.isTerminal }.forEach { trackJob(it.jobId) }
-            }.onFailure {
-                _messages.tryEmit(it.message ?: "Failed to refresh library")
-            }
+        _state.update {
+            it.copy(
+                jobs = store.listJobs(),
+                files = store.listFiles(),
+                storageUsageBytes = store.totalStorageBytes(),
+            )
         }
     }
 
@@ -181,11 +198,12 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             _state.update { it.copy(isInspecting = true) }
-            runCatching { api.inspectMedia(st.serverUrl, target) }
+            runCatching { engine.inspectMedia(target) }
                 .onSuccess { info ->
                     val defaultFormat = when {
                         info.platform == "instagram" && (info.mediaType == "image" || info.mediaType == "carousel") -> "original"
                         st.downloadMode == "audio" -> "mp3"
+                        info.platform == "instagram" -> "original"
                         else -> st.downloadFormat
                     }
                     val defaultQuality = when {
@@ -248,87 +266,95 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun startDownload() {
         val st = _state.value
-        val target = st.urlInput.trim()
-        if (target.isEmpty()) {
+        val rawUrl = st.urlInput.trim()
+        if (rawUrl.isEmpty()) {
             _messages.tryEmit("Enter a YouTube or Instagram URL first.")
             return
         }
-        viewModelScope.launch {
-            _state.update { it.copy(isQueueingDownload = true) }
-            runCatching {
-                api.startDownload(
-                    st.serverUrl,
-                    MediaDownloadRequest(
-                        url = target,
-                        mode = st.downloadMode,
-                        targetFormat = st.downloadFormat,
-                        quality = st.downloadQuality,
-                        audioBitrate = st.downloadBitrate,
-                        qualityPreset = st.downloadPreset,
-                        startTime = st.downloadTrimStart.trim().ifBlank { null },
-                        endTime = st.downloadTrimEnd.trim().ifBlank { null },
-                        reencodeForCompatibility = st.downloadCompatReencode,
-                    ),
-                )
-            }.onSuccess { job ->
-                upsertJob(job)
-                trackJob(job.jobId)
-                _state.update { it.copy(isQueueingDownload = false) }
-                _messages.tryEmit("Download queued")
-            }.onFailure { exc ->
-                _state.update { it.copy(isQueueingDownload = false) }
-                _messages.tryEmit(exc.message ?: "Failed to start download")
+        val validated = runCatching { LocalValidators.validateMediaUrl(rawUrl) }
+            .getOrElse { exc ->
+                _messages.tryEmit(exc.message ?: "Invalid URL.")
+                return
             }
+        val (cleanUrl, platform) = validated
+        val req = MediaDownloadRequest(
+            url = cleanUrl,
+            mode = st.downloadMode,
+            targetFormat = st.downloadFormat,
+            quality = st.downloadQuality,
+            audioBitrate = st.downloadBitrate,
+            qualityPreset = st.downloadPreset,
+            startTime = st.downloadTrimStart.trim().ifBlank { null },
+            endTime = st.downloadTrimEnd.trim().ifBlank { null },
+            reencodeForCompatibility = st.downloadCompatReencode,
+        )
+
+        val jobId = UUID.randomUUID().toString().replace("-", "").take(12)
+        val now = Instant.now().toString()
+        val job = JobRecord(
+            jobId = jobId,
+            kind = if (platform == "instagram") "instagram_download" else "youtube_download",
+            status = "queued",
+            title = st.inspectedInfo?.title?.takeIf { it.isNotBlank() }
+                ?: if (platform == "instagram") "Queued Instagram Download" else "Queued YouTube Download",
+            stageLabel = "Queued...",
+            progress = 0.0,
+            createdAt = now,
+            updatedAt = now,
+            targetFormat = req.targetFormat,
+            thumbnail = st.inspectedInfo?.thumbnail,
+            sourceUrl = cleanUrl,
+        )
+        store.upsertJob(job)
+        refreshLibraryAndJobs()
+        _messages.tryEmit("${if (platform == "instagram") "Instagram" else "YouTube"} download started")
+
+        val handle = viewModelScope.launch {
+            engine.runDownloadJob(
+                jobId = jobId,
+                req = req,
+                platform = platform,
+                titleHint = st.inspectedInfo?.title,
+                thumbnailHint = st.inspectedInfo?.thumbnail,
+            ) { updated ->
+                upsertJobInUi(updated)
+                if (updated.isTerminal) {
+                    refreshLibraryAndJobs()
+                    if (updated.status == "completed") {
+                        _messages.tryEmit("Finished: ${updated.outputFilename ?: updated.title}")
+                    } else if (updated.status == "failed") {
+                        _messages.tryEmit("Failed: ${updated.error ?: "Unknown error"}")
+                    }
+                }
+            }
+            activeJobCoroutines.remove(jobId)
         }
+        activeJobCoroutines[jobId] = handle
     }
 
     fun uploadFileForConversion(uri: Uri) {
         val resolver = getApplication<Application>().contentResolver
-        val (name, size) = queryFileMeta(resolver, uri)
-        val mime = resolver.getType(uri) ?: "application/octet-stream"
-        val baseUrl = _state.value.serverUrl
-
         viewModelScope.launch {
-            _state.update { it.copy(isUploading = true, uploadProgress = 0f, uploadLabel = "Uploading $name...") }
+            _state.update { it.copy(isUploading = true, uploadProgress = 0f, uploadLabel = "Importing file...") }
             runCatching {
-                api.uploadMedia(baseUrl, resolver, uri, name, mime, size) { pct ->
-                    _state.update {
-                        it.copy(
-                            uploadProgress = pct,
-                            uploadLabel = if (pct >= 0.99f) "Probing streams..." else "Uploading $name (${(pct * 100).toInt()}%)",
-                        )
-                    }
+                engine.importLocalFile(resolver, uri) { pct, label ->
+                    _state.update { it.copy(uploadProgress = pct, uploadLabel = label) }
                 }
             }.onSuccess { record ->
                 _state.update { it.copy(isUploading = false, uploadProgress = 0f, uploadLabel = "") }
                 refreshLibraryAndJobs()
                 selectSourceFile(record.fileId)
-                _messages.tryEmit("Uploaded ${record.filename}")
+                _messages.tryEmit("Imported ${record.filename}")
             }.onFailure { exc ->
                 _state.update { it.copy(isUploading = false, uploadProgress = 0f, uploadLabel = "") }
-                _messages.tryEmit(exc.message ?: "Upload failed")
+                _messages.tryEmit(exc.message ?: "Import failed")
             }
         }
-    }
-
-    private fun queryFileMeta(resolver: ContentResolver, uri: Uri): Pair<String, Long> {
-        var name = "media_file"
-        var size = -1L
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
-                if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
-            }
-        }
-        return name to size
     }
 
     fun selectSourceFile(fileId: String, switchToConverter: Boolean = false) {
-        val baseUrl = _state.value.serverUrl
         viewModelScope.launch {
-            runCatching { api.probeFile(baseUrl, fileId) }
+            runCatching { engine.probeStoredFile(fileId) }
                 .onSuccess { probe ->
                     val fallbackFmt = if (probe.videoCodec == null) "mp3" else _state.value.convertFormat
                     _state.update {
@@ -373,36 +399,59 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     fun startConversion() {
         val st = _state.value
         val fileId = st.selectedFileId ?: run {
-            _messages.tryEmit("Select or upload a media file first.")
+            _messages.tryEmit("Select or pick a media file first.")
             return
         }
-        viewModelScope.launch {
-            _state.update { it.copy(isQueueingConvert = true) }
-            runCatching {
-                api.startConvert(
-                    st.serverUrl,
-                    ConvertRequest(
-                        sourceFileId = fileId,
-                        targetFormat = st.convertFormat,
-                        qualityPreset = st.convertPreset,
-                        resolution = st.convertResolution,
-                        audioBitrate = st.convertBitrate,
-                        startTime = st.convertTrimStart.trim().ifBlank { null },
-                        endTime = st.convertTrimEnd.trim().ifBlank { null },
-                        muteAudio = st.convertMute,
-                        fps = st.convertFps.trim().toIntOrNull(),
-                    ),
-                )
-            }.onSuccess { job ->
-                upsertJob(job)
-                trackJob(job.jobId)
-                _state.update { it.copy(isQueueingConvert = false) }
-                _messages.tryEmit("Conversion queued (${st.convertFormat.uppercase()})")
-            }.onFailure { exc ->
-                _state.update { it.copy(isQueueingConvert = false) }
-                _messages.tryEmit(exc.message ?: "Failed to start conversion")
-            }
+        val sourceRec = store.getFile(fileId)?.first ?: run {
+            _messages.tryEmit("Source file was deleted.")
+            return
         }
+
+        val req = ConvertRequest(
+            sourceFileId = fileId,
+            targetFormat = st.convertFormat,
+            qualityPreset = st.convertPreset,
+            resolution = st.convertResolution,
+            audioBitrate = st.convertBitrate,
+            startTime = st.convertTrimStart.trim().ifBlank { null },
+            endTime = st.convertTrimEnd.trim().ifBlank { null },
+            muteAudio = st.convertMute,
+            fps = st.convertFps.trim().toIntOrNull(),
+        )
+
+        val jobId = UUID.randomUUID().toString().replace("-", "").take(12)
+        val now = Instant.now().toString()
+        val job = JobRecord(
+            jobId = jobId,
+            kind = "media_conversion",
+            status = "queued",
+            title = "Convert ${sourceRec.filename}",
+            stageLabel = "Queued for conversion...",
+            progress = 0.0,
+            createdAt = now,
+            updatedAt = now,
+            targetFormat = req.targetFormat,
+            sourceSizeBytes = sourceRec.sizeBytes,
+        )
+        store.upsertJob(job)
+        refreshLibraryAndJobs()
+        _messages.tryEmit("Conversion started (${st.convertFormat.uppercase()})")
+
+        val handle = viewModelScope.launch {
+            engine.runConversionJob(jobId, req) { updated ->
+                upsertJobInUi(updated)
+                if (updated.isTerminal) {
+                    refreshLibraryAndJobs()
+                    if (updated.status == "completed") {
+                        _messages.tryEmit("Converted: ${updated.outputFilename ?: updated.title}")
+                    } else if (updated.status == "failed") {
+                        _messages.tryEmit("Conversion failed: ${updated.error ?: "Unknown error"}")
+                    }
+                }
+            }
+            activeJobCoroutines.remove(jobId)
+        }
+        activeJobCoroutines[jobId] = handle
     }
 
     fun setLibraryFilter(filter: String) {
@@ -410,73 +459,84 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun cancelJob(jobId: String) {
-        val baseUrl = _state.value.serverUrl
-        viewModelScope.launch {
-            runCatching { api.cancelJob(baseUrl, jobId) }
-                .onSuccess { updated ->
-                    upsertJob(updated)
-                    trackedJobs.remove(jobId)?.cancel()
-                }
-                .onFailure { _messages.tryEmit(it.message ?: "Failed to cancel job") }
+        engine.cancelJob(jobId)
+        activeJobCoroutines.remove(jobId)?.cancel()
+        val prev = store.getJob(jobId) ?: return
+        if (!prev.isTerminal) {
+            val updated = prev.copy(
+                status = "cancelled",
+                stageLabel = "Cancelled",
+                error = "Cancelled by user.",
+                updatedAt = Instant.now().toString(),
+            )
+            store.upsertJob(updated)
+            upsertJobInUi(updated)
         }
     }
 
     fun dismissJob(jobId: String) {
-        val baseUrl = _state.value.serverUrl
-        viewModelScope.launch {
-            runCatching { api.deleteJob(baseUrl, jobId) }
-                .onSuccess { _state.update { st -> st.copy(jobs = st.jobs.filterNot { it.jobId == jobId }) } }
-                .onFailure { _messages.tryEmit(it.message ?: "Failed to dismiss job") }
+        if (store.deleteJob(jobId)) {
+            refreshLibraryAndJobs()
         }
     }
 
     fun deleteFile(fileId: String) {
-        val baseUrl = _state.value.serverUrl
-        viewModelScope.launch {
-            runCatching { api.deleteFile(baseUrl, fileId) }
-                .onSuccess {
-                    if (_state.value.selectedFileId == fileId) {
-                        _state.update { it.copy(selectedFileId = null, selectedProbe = null) }
-                    }
-                    refreshLibraryAndJobs()
-                    _messages.tryEmit("Deleted file from server library")
-                }
-                .onFailure { _messages.tryEmit(it.message ?: "Failed to delete file") }
+        if (store.deleteFile(fileId)) {
+            if (_state.value.selectedFileId == fileId) {
+                _state.update { it.copy(selectedFileId = null, selectedProbe = null) }
+            }
+            refreshLibraryAndJobs()
+            _messages.tryEmit("Deleted file from library")
         }
     }
 
     fun saveJobOutputToDevice(job: JobRecord) {
         val fileId = job.outputFileId ?: return
-        val url = api.downloadUrl(_state.value.serverUrl, fileId)
-        runCatching {
-            DownloadHelper.enqueueDownload(
-                context = getApplication(),
-                url = url,
-                filename = job.outputFilename ?: "${job.title}.${job.targetFormat}",
-                mimeType = null,
-            )
-            _messages.tryEmit("Saving to Downloads/TubeForgeStudio")
-        }.onFailure {
-            _messages.tryEmit("Download failed: ${it.message}")
-        }
+        saveStoredFileById(fileId)
     }
 
     fun saveFileToDevice(file: MediaFileRecord) {
-        val url = api.downloadUrl(_state.value.serverUrl, file.fileId)
-        runCatching {
-            DownloadHelper.enqueueDownload(
-                context = getApplication(),
-                url = url,
-                filename = file.filename,
-                mimeType = file.mimeType,
-            )
-            _messages.tryEmit("Saving ${file.filename} to Downloads/TubeForgeStudio")
-        }.onFailure {
-            _messages.tryEmit("Download failed: ${it.message}")
+        saveStoredFileById(file.fileId)
+    }
+
+    private fun saveStoredFileById(fileId: String) {
+        val (rec, file) = store.getFile(fileId) ?: run {
+            _messages.tryEmit("File not found on device.")
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                DownloadHelper.saveLocalFileToDownloads(getApplication(), file, rec.filename, rec.mimeType)
+            }.onSuccess { location ->
+                _messages.tryEmit("Saved to $location")
+            }.onFailure { exc ->
+                _messages.tryEmit("Save failed: ${exc.message}")
+            }
         }
     }
 
-    private fun upsertJob(job: JobRecord) {
+    fun shareJobOutput(job: JobRecord) {
+        val fileId = job.outputFileId ?: return
+        shareStoredFileById(fileId)
+    }
+
+    fun shareFile(file: MediaFileRecord) {
+        shareStoredFileById(file.fileId)
+    }
+
+    private fun shareStoredFileById(fileId: String) {
+        val (rec, file) = store.getFile(fileId) ?: run {
+            _messages.tryEmit("File not found on device.")
+            return
+        }
+        runCatching {
+            DownloadHelper.shareFile(getApplication(), file, rec.mimeType)
+        }.onFailure { exc ->
+            _messages.tryEmit("Share failed: ${exc.message}")
+        }
+    }
+
+    private fun upsertJobInUi(job: JobRecord) {
         _state.update { st ->
             val updated = st.jobs.toMutableList()
             val idx = updated.indexOfFirst { it.jobId == job.jobId }
@@ -485,42 +545,10 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun trackJob(jobId: String) {
-        if (trackedJobs.containsKey(jobId)) return
-        val baseUrl = _state.value.serverUrl
-        trackedJobs[jobId] = viewModelScope.launch {
-            try {
-                api.observeJobEvents(baseUrl, jobId).collect { job ->
-                    upsertJob(job)
-                    if (job.isTerminal) {
-                        refreshLibraryAndJobs()
-                        if (job.status == "completed") {
-                            _messages.tryEmit("Finished: ${job.outputFilename ?: job.title}")
-                        } else if (job.status == "failed") {
-                            _messages.tryEmit("Failed: ${job.error ?: "Unknown error"}")
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                // Polling fallback when SSE drops on mobile network changes
-                while (true) {
-                    delay(1500)
-                    val fetched = runCatching { api.getJob(baseUrl, jobId) }.getOrNull() ?: break
-                    upsertJob(fetched)
-                    if (fetched.isTerminal) {
-                        refreshLibraryAndJobs()
-                        break
-                    }
-                }
-            } finally {
-                trackedJobs.remove(jobId)
-            }
-        }
-    }
-
     override fun onCleared() {
-        trackedJobs.values.forEach { it.cancel() }
-        trackedJobs.clear()
+        activeJobCoroutines.keys.toList().forEach { engine.cancelJob(it) }
+        activeJobCoroutines.values.forEach { it.cancel() }
+        activeJobCoroutines.clear()
         super.onCleared()
     }
 }

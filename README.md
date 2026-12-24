@@ -7,7 +7,7 @@
 A local-first desktop, web, and Android application for downloading YouTube videos/audio and public Instagram posts, reels, and carousels, trimming clips, and converting media across 13 video, audio, and animated GIF formats — with no cloud uploads and no subscriptions.
 
 [![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.1.0-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudioSetup.exe)
-[![Download Android APK](https://img.shields.io/badge/Download-Android_APK_v1.1.0-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudio-v1.1.0.apk)
+[![Download Android APK](https://img.shields.io/badge/Download-Standalone_Android_APK_v1.2.0-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.0/TubeForgeStudio-v1.2.0.apk)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -56,7 +56,7 @@ TubeForge Studio pairs two battle-tested open-source engines — **[yt-dlp](http
 
 Use it in whichever mode fits your workflow:
 - **Windows Desktop App (`TubeForgeStudioSetup.exe`):** One-click Windows installer bundling Python, FastAPI, `yt-dlp`, FFmpeg, and an Edge WebView2 native window — zero developer setup required.
-- **Android App (`TubeForgeStudio-v1.1.0.apk`) & PWA:** Native Kotlin + Jetpack Compose Material 3 client with Share-Sheet support and `DownloadManager` saving to `Downloads/TubeForgeStudio`, connecting to your PC over Wi-Fi or a hosted TubeForge Studio server. Also installable directly as a Chrome PWA.
+- **Standalone Android App (`TubeForgeStudio-v1.2.0.apk`) & PWA:** 100% independent native Kotlin + Jetpack Compose Material 3 app with **embedded Python, `yt-dlp`, QuickJS (`libqjs.so`), and FFmpeg `7.1.1`** — requires **no PC, Windows app, or external server**. Saves directly to `Downloads/TubeForgeStudio` via `MediaStore.Downloads` and supports Android Share-Sheet integration and in-app `yt-dlp` updates. Also installable as a Chrome PWA when self-hosting the web app.
 - **Local Web App (`run.py`):** Self-hosted browser workbench on `http://127.0.0.1:8000` (or LAN).
 - **Containerized Web Service (`Dockerfile` / `railway.toml`):** Ready to deploy on Docker or Railway.
 
@@ -75,7 +75,7 @@ It is built for:
 | Feature | Details |
 |---|---|
 | **Windows Setup Installer** | Standalone `TubeForgeStudioSetup.exe` (`58.54 MB`) with bundled runtime, shortcuts, and standard Windows uninstaller |
-| **Native Android App + PWA** | Kotlin/Jetpack Compose Material 3 client (`TubeForgeStudio-v1.1.0.apk`, `17.34 MB`) with Share-Sheet receiver, SSE progress, and `DownloadManager`, plus Chrome PWA manifest |
+| **Standalone Android App + PWA** | Independent Kotlin/Jetpack Compose APK (`TubeForgeStudio-v1.2.0.apk`, `162.49 MB`) with embedded Python, `yt-dlp`, and FFmpeg `7.1.1` (no PC required), Share-Sheet support, `MediaStore.Downloads`, and in-app `yt-dlp` updater |
 | **YouTube Inspector & Downloader** | Preview thumbnail, duration, channel, view count, and stream resolutions up to 4K (2160p) or audio-only extraction (`noplaylist=True`) |
 | **Instagram Downloads** | Public Instagram posts (`/p/`), reels (`/reel/`, `/reels/`), TV (`/tv/`), photo posts (OpenGraph fallback), and multi-slide carousels (packaged as `.zip`) |
 | **13 Output Formats** | MP4 (H.264), MP4 (HEVC), MKV, WebM, MOV, AVI, Animated GIF, MP3, M4A, WAV, FLAC, OGG, Opus — plus `Original` native output for Instagram |
@@ -127,9 +127,9 @@ It is built for:
 | Component | Windows Installer (`.exe`) | Android App (`.apk`) | Running from Source |
 |---|---|---|---|
 | **OS** | Windows 10 / 11 (x64) | Android 8.0+ (`minSdk 26`, `targetSdk 35`) | Windows 10+, macOS 12+, Linux (Ubuntu 20.04+) |
-| **Python / Backend** | Bundled (no install needed) | Connects to a TubeForge Studio server (PC/LAN/Railway) | Python 3.10+ (tested on 3.14) |
-| **FFmpeg** | Bundled (no install needed) | Runs on the connected backend server | Auto-bundled via `imageio-ffmpeg` or system `PATH` |
-| **RAM / Disk** | 2 GB RAM, ~200 MB installed | ~17.3 MB APK + downloaded media | 2 GB RAM, ~500 MB venv + workspace storage |
+| **Python / Backend** | Bundled (no install needed) | Embedded Python + `yt-dlp` + QuickJS (no PC required) | Python 3.10+ (tested on 3.14) |
+| **FFmpeg** | Bundled (no install needed) | Bundled FFmpeg `7.1.1` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Auto-bundled via `imageio-ffmpeg` or system `PATH` |
+| **RAM / Disk** | 2 GB RAM, ~200 MB installed | ~162.5 MB APK + extracted libs & media | 2 GB RAM, ~500 MB venv + workspace storage |
 | **UI Runtime** | Microsoft Edge WebView2 (fallback to browser) | Native Jetpack Compose (Material 3) | Chrome 90+, Edge 90+, Firefox 88+, Safari 15+ |
 
 ---
@@ -149,17 +149,12 @@ It is built for:
 
 ### Option B — Android App (`.apk`) & PWA
 
-#### Native Android APK
-1. Download **`TubeForgeStudio-v1.1.0.apk`** (`17.34 MB`) from [GitHub Releases v1.1.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.1.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudio-v1.1.0.apk)).
-   - SHA-256: `f5fe90a0064f396818a699b279f531ae82dd2254db7fa391e46cee40bd04cca9`
-   - Note: `v1.1.0` APK is debug-signed (`com.tubeforge.studio`, `minSdk 26`, `targetSdk 35`). Allow **Install unknown apps** when prompted by Android.
-2. Start TubeForge Studio on your PC over Wi-Fi (or use your deployed Railway HTTPS URL):
-   ```powershell
-   $env:YTMS_HOST = "0.0.0.0"
-   $env:YTMS_PORT = "8000"
-   .\.venv\Scripts\python.exe run.py
-   ```
-3. Open **TubeForge Studio → Settings**, enter your server URL (e.g. `http://192.168.1.100:8000` on Wi-Fi, `http://10.0.2.2:8000` on Android Emulator, or `https://your-app.up.railway.app`), and tap **Save & Test Connection**.
+#### Native Standalone Android APK (`v1.2.0` — No PC or Server Required)
+1. Download **`TubeForgeStudio-v1.2.0.apk`** (`162.49 MB`) from [GitHub Releases v1.2.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.2.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.0/TubeForgeStudio-v1.2.0.apk)).
+   - SHA-256: `c3947a29274ea9370181e353cee2d6d79030a4e1551b12266a68ebc4ebc899d3`
+   - Universal APK covering `arm64-v8a`, `armeabi-v7a`, and `x86_64` (`com.tubeforge.studio`, `minSdk 26`, `targetSdk 35`, debug-signed). Allow **Install unknown apps** when prompted by Android.
+2. Open **TubeForge Studio** — on first launch it unpacks the embedded Python, `yt-dlp`, and FFmpeg `7.1.1` runtime automatically (takes a few seconds; the top-bar badge switches from `Loading...` to green **`On-Device`**).
+3. Start downloading YouTube videos, public Instagram posts/reels/carousels, or converting local phone files immediately — no Windows app or server needed. Use **Settings → Update yt-dlp Engine** anytime to stay up to date.
 
 #### Chrome PWA (No APK Needed)
 Open your running TubeForge Studio URL in **Chrome for Android**, tap the menu (`⋮`), and select **Install app / Add to Home screen**.
@@ -343,11 +338,11 @@ Configure **Output Format**, **Target Resolution**, **Quality / Compression**, *
 
 ### 📱 Android App Guide
 
-The native Android app mirrors the full workbench in 4 bottom-navigation tabs:
-1. **Download:** Paste links or share directly from YouTube/Instagram (**Share → TubeForge Studio**) to auto-fill and inspect.
-2. **Convert:** Pick any video/audio file from Android storage, watch multipart upload progress, inspect streams, and convert.
-3. **Library:** Track active SSE jobs (with polling fallback), cancel/dismiss jobs, filter stored files, and tap **Save** to download straight to **`Downloads/TubeForgeStudio`** via Android `DownloadManager`.
-4. **Settings:** Configure and test your backend **Server Base URL** (persisted via DataStore).
+The standalone native Android app runs entirely on-device across 4 bottom-navigation tabs:
+1. **Download:** Paste links or share directly from YouTube/Instagram (**Share → TubeForge Studio**) to auto-fill, inspect, and download on-device.
+2. **Convert:** Pick any video/audio file from Android storage, inspect codecs with bundled FFmpeg `7.1.1`, trim, mute, adjust resolution/FPS/bitrate, and convert across all 13 formats.
+3. **Library:** Track active progress, cancel/dismiss jobs, filter stored files, **Share** directly via `FileProvider`, or tap **Save** to export straight to **`Downloads/TubeForgeStudio`** via `MediaStore.Downloads`.
+4. **Settings:** View on-device `yt-dlp`/FFmpeg status, run **Update yt-dlp Engine**, check local storage usage, and clear temporary files.
 
 ---
 
@@ -377,15 +372,16 @@ tubeforge-studio/
 │   ├── models.py                # Pydantic request/response schemas
 │   ├── validators.py            # YouTube/Instagram URL allowlists, CDN checks, timestamps, filenames
 │   └── youtube_engine.py        # yt-dlp metadata inspection and download orchestration
-├── android/                     # Native Kotlin + Jetpack Compose Android project
+├── android/                     # Fully standalone Kotlin + Jetpack Compose Android app
 │   ├── app/src/main/
-│   │   ├── AndroidManifest.xml  # Permissions, Share Sheet intent filter, cleartext LAN config
+│   │   ├── AndroidManifest.xml  # Permissions, Share Sheet intent filter, FileProvider, extractNativeLibs
 │   │   ├── java/com/tubeforge/studio/
 │   │   │   ├── MainActivity.kt & TubeForgeApp.kt
-│   │   │   ├── data/            # Models, TubeForgeApi (OkHttp/SSE), ServerPreferences, DownloadHelper
+│   │   │   ├── data/            # Models, LocalStorageStore (state.json), DownloadHelper (MediaStore/Share)
+│   │   │   ├── engine/          # LocalTubeForgeEngine, LocalFfmpegEngine, LocalInstagramHelper, ConversionProfiles, LocalValidators
 │   │   │   └── ui/              # TubeForgeRoot, ViewModel, Theme, Components, and 4 screens
-│   │   └── res/                 # Launcher mipmaps, strings, themes, network_security_config.xml
-│   ├── gradle/                  # Version catalog (libs.versions.toml) & Gradle 8.10.2 wrapper
+│   │   └── res/                 # Launcher mipmaps, strings, themes, file_paths.xml
+│   ├── gradle/                  # Version catalog (libs.versions.toml, youtubedl-android 0.18.1) & Gradle 8.10.2 wrapper
 │   ├── gradlew & gradlew.bat    # Gradle wrapper scripts
 │   ├── build.gradle.kts & settings.gradle.kts
 │   └── README.md                # Android build & LAN setup guide
@@ -468,7 +464,8 @@ Test coverage across the 4 test modules:
 - **"FFmpeg: missing" in status bar:** Reinstall `imageio-ffmpeg` (`pip install -U imageio-ffmpeg`) or install FFmpeg from https://ffmpeg.org/download.html and set `YTMS_FFMPEG_PATH` to `ffmpeg.exe`.
 - **Instagram post fails with "private, unavailable, or requires login":** Only publicly accessible Instagram posts and reels are supported; private accounts and login-gated posts cannot be downloaded.
 - **YouTube/Instagram `HTTP 403` or `429` rate-limit errors:** Wait briefly and retry, or update `yt-dlp` via `pip install -U yt-dlp` (or grab the latest Windows release).
-- **Android app says "Offline" / cannot reach PC:** Make sure the server is started with `YTMS_HOST=0.0.0.0`, your phone and PC are on the same Wi-Fi network, and Windows Firewall allows inbound connections on your chosen port (default `8000`). Use `http://10.0.2.2:8000` only inside the Android Emulator.
+- **Android app says "Loading..." on first launch:** First launch unpacks embedded Python and FFmpeg `7.1.1` (takes several seconds depending on phone speed). Subsequent launches are instant. If first-launch extraction is ever interrupted, the app self-heals automatically on the next launch.
+- **Android YouTube/Instagram extraction errors:** Open **Settings → Update yt-dlp Engine** to pull the latest `yt-dlp` directly on your phone.
 - **Windows SmartScreen warning on `TubeForgeStudioSetup.exe`:** Unsigned personal builds trigger SmartScreen on first launch. Click **More info → Run anyway** if downloading from GitHub Releases.
 - **Desktop app diagnostics:** Check `%LOCALAPPDATA%\TubeForgeStudio\logs\desktop.log` for startup or WebView2 logs.
 - **Port already in use:** Override with `YTMS_PORT=8080` before starting `run.py` or `TubeForgeStudio.exe`.
@@ -483,7 +480,7 @@ Test coverage across the 4 test modules:
 - **Android App:** Saved outputs go to **`Downloads/TubeForgeStudio`** on your phone (server-side library lives on the connected backend host).
 
 **Q: Does the Android app run `yt-dlp` and FFmpeg locally on the phone?**
-No — the Android app is a native client that connects to your TubeForge Studio backend (your PC over Wi-Fi or a hosted Railway/Docker instance) to run heavy `yt-dlp` and FFmpeg processing, then saves finished files straight to your phone via `DownloadManager`.
+Yes — starting with **`v1.2.0`**, the Android APK is **100% standalone**. It embeds Python, `yt-dlp`, QuickJS, and FFmpeg `7.1.1` via `youtubedl-android:0.18.1` and requires no Windows app, PC, or external server. Exports are saved directly to **`Downloads/TubeForgeStudio`** via `MediaStore.Downloads`.
 
 **Q: Does this support YouTube playlists or Instagram carousels?**
 - **YouTube:** Single video, Shorts, and Music track URLs only (`noplaylist=True`).

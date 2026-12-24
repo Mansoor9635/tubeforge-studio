@@ -10,38 +10,46 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tubeforge.studio.data.formatBytes
 import com.tubeforge.studio.ui.TubeForgeUiState
 import com.tubeforge.studio.ui.components.StatusPill
+import com.tubeforge.studio.ui.theme.StudioAccent
 import com.tubeforge.studio.ui.theme.StudioBorder
 import com.tubeforge.studio.ui.theme.StudioCard
 import com.tubeforge.studio.ui.theme.StudioDanger
 import com.tubeforge.studio.ui.theme.StudioMuted
 import com.tubeforge.studio.ui.theme.StudioSuccess
+import com.tubeforge.studio.ui.theme.StudioWarning
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: TubeForgeUiState,
-    onSaveServerUrl: (String) -> Unit,
+    onRetryInit: () -> Unit,
+    onUpdateYtDlp: () -> Unit,
+    onClearTempCache: () -> Unit,
 ) {
-    var draftUrl by remember(state.serverUrl) { mutableStateOf(state.serverUrl) }
+    val health = state.health
 
     LazyColumn(
         modifier = Modifier
@@ -58,60 +66,101 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, StudioBorder),
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Backend Server", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("On-Device Engine", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Point this app to your TubeForge Studio server running on your PC (same Wi-Fi) or deployed on Railway/Docker.",
+                        "TubeForge Studio runs Python, yt-dlp, and FFmpeg directly on your Android device — no PC, Windows app, or external server is required.",
                         style = MaterialTheme.typography.bodySmall,
                         color = StudioMuted,
                     )
 
-                    OutlinedTextField(
-                        value = draftUrl,
-                        onValueChange = { draftUrl = it },
-                        label = { Text("Server Base URL") },
-                        placeholder = { Text("http://192.168.1.100:8000 or https://...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AssistChip(
-                            onClick = { draftUrl = "http://10.0.2.2:8000" },
-                            label = { Text("Emulator (8000)") },
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(
+                            text = when {
+                                state.isInitializing -> "Initializing..."
+                                health?.ytDlpAvailable == true -> "yt-dlp ${health.ytDlpVersion ?: "ready"}"
+                                else -> "yt-dlp unavailable"
+                            },
+                            tint = when {
+                                state.isInitializing -> StudioWarning
+                                health?.ytDlpAvailable == true -> StudioSuccess
+                                else -> StudioDanger
+                            },
                         )
-                        AssistChip(
-                            onClick = { draftUrl = "http://10.0.2.2:8765" },
-                            label = { Text("Desktop (8765)") },
+                        StatusPill(
+                            text = when {
+                                state.isInitializing -> "Loading FFmpeg..."
+                                health?.ffmpegAvailable == true -> "FFmpeg ready"
+                                else -> "FFmpeg unavailable"
+                            },
+                            tint = when {
+                                state.isInitializing -> StudioWarning
+                                health?.ffmpegAvailable == true -> StudioSuccess
+                                else -> StudioDanger
+                            },
+                        )
+                        StatusPill(
+                            text = "${state.profiles.size} formats",
+                            tint = StudioAccent,
                         )
                     }
 
-                    Button(
-                        onClick = { onSaveServerUrl(draftUrl) },
-                        enabled = !state.isConnecting && draftUrl.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                    ) {
-                        Text(if (state.isConnecting) "Connecting..." else "Save & Test Connection")
-                    }
-
-                    state.health?.let { health ->
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusPill(
-                                text = if (health.ytDlpAvailable) "yt-dlp ${health.ytDlpVersion ?: "ok"}" else "yt-dlp missing",
-                                tint = if (health.ytDlpAvailable) StudioSuccess else StudioDanger,
-                            )
-                            StatusPill(
-                                text = if (health.ffmpegAvailable) "FFmpeg ready" else "FFmpeg missing",
-                                tint = if (health.ffmpegAvailable) StudioSuccess else StudioDanger,
-                            )
-                            StatusPill(
-                                text = "${health.profiles.size} formats",
-                                tint = StudioSuccess,
-                            )
+                    state.engineError?.let { err ->
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = StudioDanger)
+                        OutlinedButton(onClick = onRetryInit, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Retry Engine Initialization")
                         }
                     }
 
-                    state.connectionError?.let { err ->
-                        Text(err, style = MaterialTheme.typography.bodySmall, color = StudioDanger)
+                    Button(
+                        onClick = onUpdateYtDlp,
+                        enabled = !state.isInitializing && !state.isUpdatingYtDlp && health?.ytDlpAvailable == true,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    ) {
+                        if (state.isUpdatingYtDlp) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Updating yt-dlp...")
+                        } else {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Update yt-dlp Engine")
+                        }
+                    }
+                    Text(
+                        "Keep yt-dlp updated if YouTube or Instagram changes its stream format.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioMuted,
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = StudioCard),
+                border = BorderStroke(1.dp, StudioBorder),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Local Storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "App workspace usage: ${formatBytes(state.storageUsageBytes)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Exported files are saved directly to Downloads/TubeForgeStudio on your phone.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioMuted,
+                    )
+                    OutlinedButton(
+                        onClick = onClearTempCache,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.CleaningServices, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Clear Temporary Files")
                     }
                 }
             }
@@ -124,24 +173,26 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, StudioBorder),
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tips & Usage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Tips & Legal Notice", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "• Share directly from YouTube or Instagram: tap Share → TubeForge Studio to pre-fill and inspect the link automatically.",
+                        "• Share directly from YouTube or Instagram: tap Share → TubeForge Studio to auto-fill and inspect the link.",
                         style = MaterialTheme.typography.bodySmall,
                         color = StudioMuted,
                     )
                     Text(
-                        "• Saved files are stored on your phone in Downloads/TubeForgeStudio.",
+                        "• Instagram supports publicly accessible posts, reels, TV videos, photos, and multi-slide carousels (packaged as .zip).",
                         style = MaterialTheme.typography.bodySmall,
                         color = StudioMuted,
                     )
                     Text(
-                        "• Intended for personal, educational, and authorized downloads only. Instagram supports publicly accessible posts, reels, and carousels.",
+                        "• Intended strictly for personal, educational, and legally authorized downloads. Do not bypass private accounts or login walls.",
                         style = MaterialTheme.typography.bodySmall,
                         color = StudioMuted,
                     )
                 }
             }
         }
+
+        item { Spacer(Modifier.height(16.dp)) }
     }
 }

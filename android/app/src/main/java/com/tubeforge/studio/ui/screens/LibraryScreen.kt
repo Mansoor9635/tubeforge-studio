@@ -47,8 +47,10 @@ fun LibraryScreen(
     onFilterChange: (String) -> Unit,
     onCancelJob: (String) -> Unit,
     onSaveJob: (JobRecord) -> Unit,
+    onShareJob: (JobRecord) -> Unit,
     onDismissJob: (String) -> Unit,
     onDownloadFile: (MediaFileRecord) -> Unit,
+    onShareFile: (MediaFileRecord) -> Unit,
     onConvertFile: (String) -> Unit,
     onDeleteFile: (String) -> Unit,
 ) {
@@ -85,6 +87,7 @@ fun LibraryScreen(
                     job = job,
                     onCancel = onCancelJob,
                     onSave = onSaveJob,
+                    onShare = onShareJob,
                     onConvert = onConvertFile,
                     onDismiss = onDismissJob,
                 )
@@ -148,6 +151,7 @@ fun LibraryScreen(
                         Text(details, style = MaterialTheme.typography.bodySmall, color = StudioMuted)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { onDownloadFile(file) }) { Text("Save") }
+                            OutlinedButton(onClick = { onShareFile(file) }) { Text("Share") }
                             if (canConvert) {
                                 OutlinedButton(onClick = { onConvertFile(file.fileId) }) { Text("Convert") }
                             }

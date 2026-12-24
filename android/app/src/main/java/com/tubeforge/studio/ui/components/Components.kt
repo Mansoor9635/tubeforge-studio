@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,11 +66,13 @@ fun StatusPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun JobProgressCard(
     job: JobRecord,
     onCancel: (String) -> Unit,
     onSave: (JobRecord) -> Unit,
+    onShare: (JobRecord) -> Unit = {},
     onConvert: (String) -> Unit,
     onDismiss: (String) -> Unit,
 ) {
@@ -160,7 +164,7 @@ fun JobProgressCard(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!job.isTerminal) {
                     OutlinedButton(
                         onClick = { onCancel(job.jobId) },
@@ -173,6 +177,9 @@ fun JobProgressCard(
                     if (job.status == "completed" && job.outputFileId != null) {
                         Button(onClick = { onSave(job) }) {
                             Text("Save")
+                        }
+                        OutlinedButton(onClick = { onShare(job) }) {
+                            Text("Share")
                         }
                     }
                     if (canConvert) {

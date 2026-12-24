@@ -41,6 +41,7 @@ import com.tubeforge.studio.ui.theme.StudioDanger
 import com.tubeforge.studio.ui.theme.StudioElevated
 import com.tubeforge.studio.ui.theme.StudioSuccess
 import com.tubeforge.studio.ui.theme.StudioText
+import com.tubeforge.studio.ui.theme.StudioWarning
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,8 +73,16 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                     ) {
                         Text("TubeForge Studio", fontWeight = FontWeight.Bold)
                         StatusPill(
-                            text = if (state.health != null) "Online" else "Offline",
-                            tint = if (state.health != null) StudioSuccess else StudioDanger,
+                            text = when {
+                                state.isInitializing -> "Loading..."
+                                state.health?.ytDlpAvailable == true && state.health?.ffmpegAvailable == true -> "On-Device"
+                                else -> "Setup Issue"
+                            },
+                            tint = when {
+                                state.isInitializing -> StudioWarning
+                                state.health?.ytDlpAvailable == true && state.health?.ffmpegAvailable == true -> StudioSuccess
+                                else -> StudioDanger
+                            },
                         )
                     }
                 },
@@ -127,6 +136,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                     onStartDownload = viewModel::startDownload,
                     onCancelJob = viewModel::cancelJob,
                     onSaveJob = viewModel::saveJobOutputToDevice,
+                    onShareJob = viewModel::shareJobOutput,
                     onConvertFile = { viewModel.selectSourceFile(it, switchToConverter = true) },
                     onDismissJob = viewModel::dismissJob,
                 )
@@ -152,15 +162,19 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                     onFilterChange = viewModel::setLibraryFilter,
                     onCancelJob = viewModel::cancelJob,
                     onSaveJob = viewModel::saveJobOutputToDevice,
+                    onShareJob = viewModel::shareJobOutput,
                     onDismissJob = viewModel::dismissJob,
                     onDownloadFile = viewModel::saveFileToDevice,
+                    onShareFile = viewModel::shareFile,
                     onConvertFile = { viewModel.selectSourceFile(it, switchToConverter = true) },
                     onDeleteFile = viewModel::deleteFile,
                 )
 
                 AppTab.SETTINGS -> SettingsScreen(
                     state = state,
-                    onSaveServerUrl = viewModel::saveAndConnectServer,
+                    onRetryInit = viewModel::initializeEngine,
+                    onUpdateYtDlp = viewModel::updateYtDlpEngine,
+                    onClearTempCache = viewModel::clearTemporaryCache,
                 )
             }
         }
