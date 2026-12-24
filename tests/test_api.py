@@ -158,9 +158,44 @@ def test_youtube_inspect_and_download_mocked(
     bad = client.post("/api/youtube/inspect", json={"url": "https://example.com/video"})
     assert bad.status_code == 400
 
+    from app.youtube_engine import clear_inspect_cache
+
+    clear_inspect_cache()
+    calls = {"extract_inspect": 0, "extract_download": 0, "separate_download": 0}
+    sample_info = {
+        "id": "dQw4w9WgXcQ",
+        "title": "Sample Studio Video",
+        "uploader": "Test Channel",
+        "duration": 2,
+        "view_count": 12345,
+        "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "description": "Demo video description",
+        "formats": [
+            {
+                "format_id": "137",
+                "ext": "mp4",
+                "height": 1080,
+                "fps": 30,
+                "vcodec": "avc1",
+                "acodec": "none",
+                "filesize": 102400,
+            },
+            {
+                "format_id": "140",
+                "ext": "m4a",
+                "abr": 128,
+                "vcodec": "none",
+                "acodec": "mp4a",
+                "filesize": 20480,
+            },
+        ],
+    }
+
     class FakeYoutubeDL:
         def __init__(self, opts: dict) -> None:
             self.opts = opts
+            assert "http_chunk_size" not in opts
 
         def __enter__(self):
             return self
@@ -169,44 +204,32 @@ def test_youtube_inspect_and_download_mocked(
             return False
 
         def extract_info(self, url: str, download: bool = False):
-            return {
-                "id": "dQw4w9WgXcQ",
-                "title": "Sample Studio Video",
-                "uploader": "Test Channel",
-                "duration": 2,
-                "view_count": 12345,
-                "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
-                "webpage_url": url,
-                "description": "Demo video description",
-                "formats": [
-                    {
-                        "format_id": "137",
-                        "ext": "mp4",
-                        "height": 1080,
-                        "fps": 30,
-                        "vcodec": "avc1",
-                        "acodec": "none",
-                        "filesize": 102400,
-                    },
-                    {
-                        "format_id": "140",
-                        "ext": "m4a",
-                        "abr": 128,
-                        "vcodec": "none",
-                        "acodec": "mp4a",
-                        "filesize": 20480,
-                    },
-                ],
-            }
+            if download:
+                calls["extract_download"] += 1
+                self._write_mock_file()
+            else:
+                calls["extract_inspect"] += 1
+            return {**sample_info, "webpage_url": url}
 
-        def download(self, urls):
+        def _write_mock_file(self) -> None:
             outtmpl = self.opts["outtmpl"]
             target_mp4 = Path(outtmpl.replace("%(ext)s", "mp4"))
             source_fixture = _make_sample_mp4(tmp_path / "yt_mock_src.mp4")
             shutil.copy2(source_fixture, target_mp4)
             for hook in self.opts.get("progress_hooks", []):
-                hook({"status": "downloading", "downloaded_bytes": 500, "total_bytes": 1000, "speed": 500000, "eta": 1})
-                hook({"status": "finished"})
+                hook({
+                    "status": "downloading",
+                    "downloaded_bytes": 500,
+                    "total_bytes": 1000,
+                    "speed": 500000,
+                    "eta": 1,
+                    "info_dict": sample_info,
+                })
+                hook({"status": "finished", "info_dict": sample_info})
+
+        def download(self, urls):
+            calls["separate_download"] += 1
+            self._write_mock_file()
 
     import yt_dlp
 
@@ -220,8 +243,18 @@ def test_youtube_inspect_and_download_mocked(
     info = inspect_res.json()
     assert info["title"] == "Sample Studio Video"
     assert "1080" in info["quality_choices"]
+    assert calls["extract_inspect"] == 1
 
-    # Download and convert YouTube video directly to MP3 audio
+    # Second inspect should hit in-memory TTL cache without invoking yt-dlp again
+    inspect_cached = client.post(
+        "/api/youtube/inspect",
+        json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+    )
+    assert inspect_cached.status_code == 200
+    assert inspect_cached.json()["title"] == "Sample Studio Video"
+    assert calls["extract_inspect"] == 1
+
+    # Download and convert YouTube video directly to MP3 audio (single-pass extract_info(download=True))
     dl_res = client.post(
         "/api/youtube/download",
         json={
@@ -236,3 +269,5 @@ def test_youtube_inspect_and_download_mocked(
     assert done["status"] == "completed", done.get("error")
     assert done["output_filename"] == "Sample Studio Video.mp3"
     assert done["output_file_id"] is not None
+    assert calls["extract_download"] == 1
+    assert calls["separate_download"] == 0

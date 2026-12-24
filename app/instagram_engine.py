@@ -6,6 +6,7 @@ import html
 import re
 import shutil
 import threading
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -240,6 +241,9 @@ def inspect_instagram_url(raw_url: str) -> YouTubeVideoInfo:
         "no_warnings": True,
         "skip_download": True,
         "noplaylist": False,
+        "check_formats": False,
+        "socket_timeout": 15,
+        "extractor_retries": 3,
     }
 
     try:
@@ -405,25 +409,40 @@ def download_instagram_media(
     job_tmp.mkdir(parents=True, exist_ok=True)
     downloads_dir = get_subdir("downloads")
 
-    title_holder = {"title": f"Instagram Post {_extract_shortcode(url)}", "thumb": None}
+    title_holder = {
+        "title": f"Instagram Post {_extract_shortcode(url)}",
+        "thumb": None,
+        "last_emit": 0.0,
+    }
 
     def progress_hook(d: dict) -> None:
         if cancel_event.is_set():
             raise yt_dlp.utils.DownloadCancelled("Download cancelled by user.")
+        info_dict = d.get("info_dict") or {}
+        if info_dict.get("title") and title_holder["title"].startswith("Instagram Post "):
+            title_holder["title"] = str(info_dict["title"])
+        if not title_holder["thumb"] and info_dict.get("thumbnail"):
+            title_holder["thumb"] = info_dict["thumbnail"]
+
         status = d.get("status")
         if status == "downloading":
+            now_mono = time.monotonic()
+            if now_mono - title_holder["last_emit"] < 0.25:
+                return
+            title_holder["last_emit"] = now_mono
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             downloaded = d.get("downloaded_bytes") or 0
             raw_pct = (downloaded / total * 100.0) if total > 0 else 10.0
             on_state(
                 "downloading",
-                f"Downloading Instagram media: {title_holder['title']}",
+                f"Downloading: {title_holder['title']}",
                 round(min(90.0, raw_pct * 0.70), 1),
                 _format_speed(d.get("speed")),
                 None,
                 title_holder["thumb"],
             )
         elif status == "finished":
+            title_holder["last_emit"] = time.monotonic()
             on_state(
                 "downloading",
                 "Downloaded, preparing output...",
@@ -441,24 +460,31 @@ def download_instagram_media(
         "format": f"bestvideo{height_filter}+bestaudio/best{height_filter}/best",
         "outtmpl": str(job_tmp / "slide_%(autonumber)02d.%(ext)s"),
         "progress_hooks": [progress_hook],
+        "check_formats": False,
+        "concurrent_fragment_downloads": 4,
+        "buffer_size": 65536,
+        "retries": 5,
+        "fragment_retries": 5,
+        "extractor_retries": 3,
+        "socket_timeout": 15,
+        "updatetime": False,
     }
     if ffmpeg_exe:
         ydl_opts["ffmpeg_location"] = ffmpeg_exe
 
     try:
-        on_state("inspecting", "Inspecting Instagram post...", 3.0, None, None, None)
+        on_state("downloading", f"Downloading: {title_holder['title']}", 4.0, None, None, None)
 
         used_og_fallback = False
         try:
+            # Single-pass extraction + download avoids fetching Instagram post metadata twice
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-                if cancel_event.is_set():
-                    raise InterruptedError("Download cancelled by user.")
-                if info:
-                    title_holder["title"] = str(info.get("title") or title_holder["title"])
-                    title_holder["thumb"] = info.get("thumbnail")
-                    on_state("downloading", f"Downloading: {title_holder['title']}", 8.0, None, None, title_holder["thumb"])
-                ydl.download([url])
+                info = ydl.extract_info(url, download=True)
+            if cancel_event.is_set():
+                raise InterruptedError("Download cancelled by user.")
+            if info:
+                title_holder["title"] = str(info.get("title") or title_holder["title"])
+                title_holder["thumb"] = info.get("thumbnail") or title_holder["thumb"]
         except yt_dlp.utils.DownloadCancelled:
             raise
         except Exception as exc:

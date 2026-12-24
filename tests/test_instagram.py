@@ -143,6 +143,8 @@ def test_instagram_reel_inspect_and_download_to_mp3(
             return False
 
         def extract_info(self, url: str, download: bool = False):
+            if download:
+                self.download([url])
             return {
                 "id": "C8ReelTest",
                 "title": "Demo Instagram Reel",
@@ -302,6 +304,8 @@ def test_instagram_carousel_bundles_into_zip(
             return False
 
         def extract_info(self, url: str, download: bool = False):
+            if download:
+                self.download([url])
             return {
                 "id": "C8Carousel",
                 "title": "Trip Highlights",

@@ -7,6 +7,7 @@ import json
 import mimetypes
 import subprocess
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -98,6 +99,7 @@ class JobManager:
         self._cancel_events: dict[str, threading.Event] = {}
         self._active_processes: dict[str, subprocess.Popen[str]] = {}
         self._subscribers: dict[str, list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[str | None]]]] = {}
+        self._last_state_save: dict[str, float] = {}
         self._state_path = get_data_dir() / "state.json"
         self._load_state()
 
@@ -165,7 +167,22 @@ class JobManager:
             job = self._jobs[job_id]
             updated = job.model_copy(update={**changes, "updated_at": _utc_now()})
             self._jobs[job_id] = updated
-            self._save_state()
+            now_mono = time.monotonic()
+            status_changed = updated.status != job.status
+            is_terminal = updated.status in TERMINAL_STATUSES
+            must_save = (
+                status_changed
+                or is_terminal
+                or "output_file_id" in changes
+                or "error" in changes
+                or (now_mono - self._last_state_save.get(job_id, 0.0) >= 2.0)
+            )
+            if must_save:
+                self._save_state()
+                if is_terminal:
+                    self._last_state_save.pop(job_id, None)
+                else:
+                    self._last_state_save[job_id] = now_mono
         self._notify_subscribers(updated)
         return updated
 
@@ -258,6 +275,7 @@ class JobManager:
                 raise ValueError("Cannot delete an active job. Cancel it first.")
             self._jobs.pop(job_id, None)
             self._cancel_events.pop(job_id, None)
+            self._last_state_save.pop(job_id, None)
             self._save_state()
             return True
 

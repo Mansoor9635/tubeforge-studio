@@ -18,6 +18,9 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -31,21 +34,48 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Instant
+import java.time.Year
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class LocalTubeForgeEngine(
     private val context: Context,
     val store: LocalStorageStore,
 ) {
+    companion object {
+        private const val PREFS_NAME = "tubeforge_engine_prefs"
+        private const val KEY_LAST_YT_DLP_CHECK_MS = "yt_dlp_last_update_check_ms"
+        private const val UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+        private const val INSPECT_CACHE_TTL_MS = 10L * 60L * 1000L
+        private const val INSPECT_CACHE_MAX_ENTRIES = 48
+        private const val UI_THROTTLE_MS = 250L
+        private const val PERSIST_THROTTLE_MS = 2000L
+        private val TERMINAL_STATUSES = setOf("completed", "failed", "cancelled")
+    }
+
     private val initMutex = Mutex()
+    private val updateMutex = Mutex()
+    private val autoUpdateAttempted = AtomicBoolean(false)
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
     val ffmpeg = LocalFfmpegEngine(context)
+
+    private val oembedClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .build()
+
+    private val inspectCache = ConcurrentHashMap<String, Pair<Long, MediaSourceInfo>>()
 
     @Volatile
     private var initialized = false
@@ -93,13 +123,101 @@ class LocalTubeForgeEngine(
 
     suspend fun updateYtDlp(): Pair<String, HealthStatus> = withContext(Dispatchers.IO) {
         initialize()
-        val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
-        val label = when (status) {
-            YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to latest version"
-            YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date"
-            else -> "yt-dlp update check finished"
+        updateMutex.withLock {
+            val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            if (status == YoutubeDL.UpdateStatus.DONE || status == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) {
+                prefs.edit().putLong(KEY_LAST_YT_DLP_CHECK_MS, System.currentTimeMillis()).apply()
+            }
+            val label = when (status) {
+                YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to latest version"
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date"
+                else -> "yt-dlp update check finished"
+            }
+            label to getHealth()
         }
-        label to getHealth()
+    }
+
+    private fun shouldAutoUpdateYtDlp(): Boolean {
+        val currentVersion = getHealth().ytDlpVersion.orEmpty()
+        val versionYear = Regex("""^(\d{4})\.""").find(currentVersion)?.groupValues?.get(1)?.toIntOrNull()
+        val currentYear = Year.now().value
+        if (versionYear != null && versionYear < currentYear) {
+            return true
+        }
+        val lastCheckMs = prefs.getLong(KEY_LAST_YT_DLP_CHECK_MS, 0L)
+        return System.currentTimeMillis() - lastCheckMs >= UPDATE_CHECK_INTERVAL_MS
+    }
+
+    /**
+     * Silently updates stale bundled yt-dlp (e.g. 2025.11.12) in the background so YouTube
+     * does not throttle downloads or waste time retrying outdated extractors.
+     */
+    suspend fun autoUpdateYtDlpIfNeeded(): HealthStatus? = withContext(Dispatchers.IO) {
+        if (!autoUpdateAttempted.compareAndSet(false, true)) return@withContext null
+        runCatching {
+            initialize()
+            if (!shouldAutoUpdateYtDlp()) return@withContext null
+            updateMutex.withLock {
+                if (!shouldAutoUpdateYtDlp()) return@withContext null
+                val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+                if (status == YoutubeDL.UpdateStatus.DONE || status == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) {
+                    prefs.edit().putLong(KEY_LAST_YT_DLP_CHECK_MS, System.currentTimeMillis()).apply()
+                }
+                if (status == YoutubeDL.UpdateStatus.DONE) {
+                    inspectCache.clear()
+                    getHealth()
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun getCachedInspect(url: String): MediaSourceInfo? {
+        val entry = inspectCache[url] ?: return null
+        if (System.currentTimeMillis() - entry.first > INSPECT_CACHE_TTL_MS) {
+            inspectCache.remove(url)
+            return null
+        }
+        return entry.second
+    }
+
+    private fun putCachedInspect(url: String, info: MediaSourceInfo) {
+        val now = System.currentTimeMillis()
+        inspectCache.entries.removeIf { now - it.value.first > INSPECT_CACHE_TTL_MS }
+        if (inspectCache.size >= INSPECT_CACHE_MAX_ENTRIES) {
+            inspectCache.entries.minByOrNull { it.value.first }?.key?.let { inspectCache.remove(it) }
+        }
+        inspectCache[url] = now to info
+    }
+
+    private fun fetchYouTubeOembed(url: String): MediaSourceInfo? {
+        return runCatching {
+            val encoded = URLEncoder.encode(url, StandardCharsets.UTF_8.name())
+            val req = Request.Builder()
+                .url("https://www.youtube.com/oembed?url=$encoded&format=json")
+                .get()
+                .build()
+            oembedClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@runCatching null
+                val obj = json.parseToJsonElement(body).jsonObject
+                val title = obj.str("title")?.takeIf { it.isNotBlank() } ?: return@runCatching null
+                MediaSourceInfo(
+                    videoId = "",
+                    title = title,
+                    uploader = obj.str("author_name"),
+                    durationString = "Loading formats...",
+                    thumbnail = obj.str("thumbnail_url"),
+                    webpageUrl = url,
+                    qualityChoices = listOf("best", "1080", "720", "480", "360"),
+                    platform = "youtube",
+                    mediaType = "video",
+                    itemCount = 1,
+                )
+            }
+        }.getOrNull()
     }
 
     fun cancelJob(jobId: String) {
@@ -112,49 +230,84 @@ class LocalTubeForgeEngine(
         }
     }
 
-    suspend fun inspectMedia(rawUrl: String): MediaSourceInfo = withContext(Dispatchers.IO) {
+    suspend fun inspectMedia(
+        rawUrl: String,
+        onQuickPreview: ((MediaSourceInfo) -> Unit)? = null,
+    ): MediaSourceInfo = withContext(Dispatchers.IO) {
         initialize()
         val (url, platform) = LocalValidators.validateMediaUrl(rawUrl)
 
-        val request = YoutubeDLRequest(url).apply {
-            addOption("--dump-single-json")
-            addOption("--no-warnings")
-            addOption("--skip-download")
-            if (platform == "youtube") {
-                addOption("--no-playlist")
-            }
+        if (platform == "youtube") {
+            getCachedInspect(url)?.let { return@withContext it }
         }
 
-        val response = try {
-            YoutubeDL.getInstance().execute(request)
-        } catch (exc: Exception) {
-            val msg = exc.message.orEmpty()
-            if (platform == "instagram") {
-                val lower = msg.lowercase()
-                if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
-                    val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
-                    return@withContext LocalInstagramHelper.buildInfoFromOg(url, tags)
+        val fullFinished = AtomicBoolean(false)
+        val parsed = coroutineScope {
+            val previewJob = if (platform == "youtube" && onQuickPreview != null) {
+                async(Dispatchers.IO) {
+                    val preview = fetchYouTubeOembed(url)
+                    if (preview != null && !fullFinished.get()) {
+                        onQuickPreview(preview)
+                    }
                 }
-                throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
+            } else {
+                null
             }
-            throw IOException("Could not inspect URL: $msg")
+
+            try {
+                val request = YoutubeDLRequest(url).apply {
+                    addOption("--dump-single-json")
+                    addOption("--no-warnings")
+                    addOption("--no-check-formats")
+                    addOption("--skip-download")
+                    addOption("--socket-timeout", "15")
+                    addOption("--extractor-retries", "3")
+                    if (platform == "youtube") {
+                        addOption("--no-playlist")
+                        addOption("--extractor-args", "youtube:skip=translated_subs")
+                    }
+                }
+
+                val response = try {
+                    YoutubeDL.getInstance().execute(request)
+                } catch (exc: Exception) {
+                    val msg = exc.message.orEmpty()
+                    if (platform == "instagram") {
+                        val lower = msg.lowercase()
+                        if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
+                            val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
+                            return@coroutineScope LocalInstagramHelper.buildInfoFromOg(url, tags)
+                        }
+                        throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
+                    }
+                    throw IOException("Could not inspect URL: $msg")
+                }
+
+                val rawJson = response.out.lineSequence().lastOrNull { it.trimStart().startsWith("{") }?.trim()
+                if (rawJson.isNullOrBlank()) {
+                    if (platform == "instagram") {
+                        val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
+                        return@coroutineScope LocalInstagramHelper.buildInfoFromOg(url, tags)
+                    }
+                    throw IOException("Unable to extract video information from the provided URL.")
+                }
+
+                val root = json.parseToJsonElement(rawJson).jsonObject
+                if (platform == "instagram") {
+                    parseInstagramInfo(url, root)
+                } else {
+                    parseYouTubeInfo(url, root)
+                }
+            } finally {
+                fullFinished.set(true)
+                previewJob?.cancel()
+            }
         }
 
-        val rawJson = response.out.lineSequence().lastOrNull { it.trimStart().startsWith("{") }?.trim()
-        if (rawJson.isNullOrBlank()) {
-            if (platform == "instagram") {
-                val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
-                return@withContext LocalInstagramHelper.buildInfoFromOg(url, tags)
-            }
-            throw IOException("Unable to extract video information from the provided URL.")
+        if (platform == "youtube") {
+            putCachedInspect(url, parsed)
         }
-
-        val root = json.parseToJsonElement(rawJson).jsonObject
-        if (platform == "instagram") {
-            parseInstagramInfo(url, root)
-        } else {
-            parseYouTubeInfo(url, root)
-        }
+        parsed
     }
 
     private fun parseYouTubeInfo(url: String, info: JsonObject): MediaSourceInfo {
@@ -362,6 +515,11 @@ class LocalTubeForgeEngine(
         val cancelFlag = AtomicBoolean(false)
         cancelFlags[jobId] = cancelFlag
 
+        val throttleLock = Any()
+        var lastStatus = ""
+        var lastUiEmitMs = 0L
+        var lastPersistMs = 0L
+
         fun updateJob(
             status: String,
             stageLabel: String,
@@ -376,6 +534,24 @@ class LocalTubeForgeEngine(
             outputFilename: String? = null,
             outputSizeBytes: Long? = null,
         ) {
+            val nowMs = System.currentTimeMillis()
+            val shouldEmit: Boolean
+            val shouldPersist: Boolean
+            synchronized(throttleLock) {
+                val isCritical = status != lastStatus
+                    || status in TERMINAL_STATUSES
+                    || outputFileId != null
+                    || error != null
+                    || title != null
+                    || thumbnail != null
+                shouldEmit = isCritical || (nowMs - lastUiEmitMs >= UI_THROTTLE_MS)
+                shouldPersist = isCritical || (nowMs - lastPersistMs >= PERSIST_THROTTLE_MS)
+                if (!shouldEmit && !shouldPersist) return
+                lastStatus = status
+                if (shouldEmit) lastUiEmitMs = nowMs
+                if (shouldPersist) lastPersistMs = nowMs
+            }
+
             val prev = store.getJob(jobId) ?: return
             val next = prev.copy(
                 status = status,
@@ -392,8 +568,10 @@ class LocalTubeForgeEngine(
                 outputSizeBytes = outputSizeBytes ?: prev.outputSizeBytes,
                 updatedAt = Instant.now().toString(),
             )
-            store.upsertJob(next)
-            onUpdate(next)
+            store.upsertJob(next, persist = shouldPersist)
+            if (shouldEmit) {
+                onUpdate(next)
+            }
         }
 
         val jobTmp = File(store.downloadsDir, "_tmp_${UUID.randomUUID().toString().replace("-", "").take(12)}").apply {
@@ -428,11 +606,18 @@ class LocalTubeForgeEngine(
 
             updateJob("inspecting", "Preparing ${if (isInstagram) "Instagram" else "YouTube"} download...", 3.0, title = resolvedTitle, thumbnail = resolvedThumb)
 
-            // Fetch metadata quickly if title/thumb not already known
+            // Avoid spawning a duplicate Python yt-dlp inspect process before download:
+            // reuse in-memory inspect cache first, else use fast YouTube oEmbed (~0.5s HTTP)
             if (titleHint.isNullOrBlank()) {
-                runCatching { inspectMedia(req.url) }.onSuccess { meta ->
-                    if (meta.title.isNotBlank()) resolvedTitle = meta.title
-                    if (!meta.thumbnail.isNullOrBlank()) resolvedThumb = meta.thumbnail
+                val cached = if (!isInstagram) getCachedInspect(req.url) else null
+                if (cached != null) {
+                    if (cached.title.isNotBlank()) resolvedTitle = cached.title
+                    if (!cached.thumbnail.isNullOrBlank()) resolvedThumb = cached.thumbnail
+                } else if (!isInstagram) {
+                    fetchYouTubeOembed(req.url)?.let { meta ->
+                        if (meta.title.isNotBlank()) resolvedTitle = meta.title
+                        if (!meta.thumbnail.isNullOrBlank()) resolvedThumb = meta.thumbnail
+                    }
                 }
             }
             if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
@@ -444,17 +629,31 @@ class LocalTubeForgeEngine(
             val formatSelector = when {
                 req.mode == "audio" -> "bestaudio/best"
                 !isInstagram && req.targetFormat == "mp4" && !needsPostConvert ->
-                    "bestvideo${heightFilter}[ext=mp4]+bestaudio[ext=m4a]/bestvideo${heightFilter}+bestaudio/best${heightFilter}/best"
+                    "bestvideo${heightFilter}[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/" +
+                        "bestvideo${heightFilter}[ext=mp4]+bestaudio[ext=m4a]/" +
+                        "bestvideo${heightFilter}+bestaudio/best${heightFilter}/best"
                 else -> "bestvideo${heightFilter}+bestaudio/best${heightFilter}/best"
             }
 
-            val dlReq = YoutubeDLRequest(req.url).apply {
+            fun buildDownloadRequest(): YoutubeDLRequest = YoutubeDLRequest(req.url).apply {
                 addOption("--no-warnings")
+                addOption("--no-check-formats")
+                addOption("--buffer-size", "64K")
+                addOption("--socket-timeout", "15")
+                addOption("--extractor-retries", "3")
+                addOption("--no-mtime")
                 addOption("-f", formatSelector)
                 if (isInstagram) {
+                    addOption("-N", "4")
+                    addOption("--retries", "5")
+                    addOption("--fragment-retries", "5")
                     addOption("-o", File(jobTmp, "slide_%(autonumber)02d.%(ext)s").absolutePath)
                 } else {
                     addOption("--no-playlist")
+                    addOption("-N", "8")
+                    addOption("--retries", "10")
+                    addOption("--fragment-retries", "10")
+                    addOption("--extractor-args", "youtube:skip=translated_subs")
                     addOption("-o", File(jobTmp, "source.%(ext)s").absolutePath)
                     if (!needsPostConvert && req.targetFormat in setOf("mp4", "mkv", "webm")) {
                         addOption("--merge-output-format", req.targetFormat)
@@ -468,40 +667,54 @@ class LocalTubeForgeEngine(
 
             var usedOgFallback = false
             try {
-                YoutubeDL.getInstance().execute(dlReq, ytdlpProcessId) { progress, etaInSeconds, line ->
-                    if (cancelFlag.get()) {
-                        runCatching { YoutubeDL.getInstance().destroyProcessById(ytdlpProcessId) }
-                        return@execute
+                var attempt = 0
+                while (true) {
+                    try {
+                        YoutubeDL.getInstance().execute(buildDownloadRequest(), ytdlpProcessId) { progress, etaInSeconds, line ->
+                            if (cancelFlag.get()) {
+                                runCatching { YoutubeDL.getInstance().destroyProcessById(ytdlpProcessId) }
+                                return@execute
+                            }
+                            val speed = speedRegex.find(line)?.groupValues?.get(1)
+                            val pct = if (progress >= 0f) {
+                                (progress.toDouble() * dlWeight).coerceIn(5.0, 96.0)
+                            } else {
+                                store.getJob(jobId)?.progress ?: 5.0
+                            }
+                            val etaStr = if (etaInSeconds >= 0L) LocalValidators.formatDuration(etaInSeconds.toDouble()) else null
+                            updateJob(
+                                status = "downloading",
+                                stageLabel = "Downloading: $resolvedTitle",
+                                progress = kotlin.math.round(pct * 10.0) / 10.0,
+                                speed = speed,
+                                eta = etaStr,
+                            )
+                        }
+                        break
+                    } catch (exc: YoutubeDL.CanceledException) {
+                        throw InterruptedException("Download cancelled by user.")
+                    } catch (exc: Exception) {
+                        if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
+                        val msg = exc.message.orEmpty()
+                        val lower = msg.lowercase()
+                        if (isInstagram) {
+                            if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
+                                usedOgFallback = true
+                                break
+                            }
+                            throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
+                        }
+                        val isTransient403 = "403" in lower || "forbidden" in lower
+                        if (attempt == 0 && isTransient403 && !cancelFlag.get()) {
+                            attempt++
+                            jobTmp.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
+                            updateJob("downloading", "Retrying stream download...", 5.0, title = resolvedTitle)
+                            delay(1000L)
+                            if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
+                            continue
+                        }
+                        throw exc
                     }
-                    val speed = speedRegex.find(line)?.groupValues?.get(1)
-                    val pct = if (progress >= 0f) {
-                        (progress.toDouble() * dlWeight).coerceIn(5.0, 96.0)
-                    } else {
-                        store.getJob(jobId)?.progress ?: 5.0
-                    }
-                    val etaStr = if (etaInSeconds >= 0L) LocalValidators.formatDuration(etaInSeconds.toDouble()) else null
-                    updateJob(
-                        status = "downloading",
-                        stageLabel = "Downloading: $resolvedTitle",
-                        progress = kotlin.math.round(pct * 10.0) / 10.0,
-                        speed = speed,
-                        eta = etaStr,
-                    )
-                }
-            } catch (exc: YoutubeDL.CanceledException) {
-                throw InterruptedException("Download cancelled by user.")
-            } catch (exc: Exception) {
-                if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
-                val msg = exc.message.orEmpty()
-                if (isInstagram) {
-                    val lower = msg.lowercase()
-                    if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
-                        usedOgFallback = true
-                    } else {
-                        throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
-                    }
-                } else {
-                    throw exc
                 }
             } finally {
                 activeYtDlpIds.remove(jobId)
@@ -752,6 +965,11 @@ class LocalTubeForgeEngine(
         val cancelFlag = AtomicBoolean(false)
         cancelFlags[jobId] = cancelFlag
 
+        val throttleLock = Any()
+        var lastStatus = ""
+        var lastUiEmitMs = 0L
+        var lastPersistMs = 0L
+
         fun updateJob(
             status: String,
             stageLabel: String,
@@ -762,6 +980,22 @@ class LocalTubeForgeEngine(
             outputFilename: String? = null,
             outputSizeBytes: Long? = null,
         ) {
+            val nowMs = System.currentTimeMillis()
+            val shouldEmit: Boolean
+            val shouldPersist: Boolean
+            synchronized(throttleLock) {
+                val isCritical = status != lastStatus
+                    || status in TERMINAL_STATUSES
+                    || outputFileId != null
+                    || error != null
+                shouldEmit = isCritical || (nowMs - lastUiEmitMs >= UI_THROTTLE_MS)
+                shouldPersist = isCritical || (nowMs - lastPersistMs >= PERSIST_THROTTLE_MS)
+                if (!shouldEmit && !shouldPersist) return
+                lastStatus = status
+                if (shouldEmit) lastUiEmitMs = nowMs
+                if (shouldPersist) lastPersistMs = nowMs
+            }
+
             val prev = store.getJob(jobId) ?: return
             val next = prev.copy(
                 status = status,
@@ -774,8 +1008,10 @@ class LocalTubeForgeEngine(
                 outputSizeBytes = outputSizeBytes ?: prev.outputSizeBytes,
                 updatedAt = Instant.now().toString(),
             )
-            store.upsertJob(next)
-            onUpdate(next)
+            store.upsertJob(next, persist = shouldPersist)
+            if (shouldEmit) {
+                onUpdate(next)
+            }
         }
 
         try {

@@ -157,10 +157,12 @@ class LocalStorageStore(context: Context) {
         return target?.delete() ?: true
     }
 
-    fun upsertJob(job: JobRecord) {
+    fun upsertJob(job: JobRecord, persist: Boolean = true) {
         synchronized(lock) {
             jobs[job.jobId] = job
-            saveStateLocked()
+            if (persist) {
+                saveStateLocked()
+            }
         }
     }
 

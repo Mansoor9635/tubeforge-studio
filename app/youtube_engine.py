@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Callable
@@ -12,6 +13,72 @@ from app.config import CONVERSION_PROFILES, get_subdir
 from app.media_engine import build_ffmpeg_command, probe_media, run_ffmpeg_conversion
 from app.models import FormatOption, YouTubeDownloadRequest, YouTubeVideoInfo
 from app.validators import format_duration, sanitize_filename, validate_trim_range, validate_youtube_url
+
+_INSPECT_CACHE_TTL_SEC = 600.0
+_INSPECT_CACHE_MAX_ENTRIES = 64
+_INSPECT_CACHE_LOCK = threading.Lock()
+_INSPECT_CACHE: dict[str, tuple[float, YouTubeVideoInfo]] = {}
+
+
+def clear_inspect_cache() -> None:
+    """Clear the in-memory YouTube inspect metadata cache."""
+    with _INSPECT_CACHE_LOCK:
+        _INSPECT_CACHE.clear()
+
+
+def _get_cached_inspect(url: str) -> YouTubeVideoInfo | None:
+    now = time.monotonic()
+    with _INSPECT_CACHE_LOCK:
+        entry = _INSPECT_CACHE.get(url)
+        if not entry:
+            return None
+        cached_at, info = entry
+        if now - cached_at > _INSPECT_CACHE_TTL_SEC:
+            _INSPECT_CACHE.pop(url, None)
+            return None
+        return info
+
+
+def _set_cached_inspect(url: str, info: YouTubeVideoInfo) -> None:
+    now = time.monotonic()
+    with _INSPECT_CACHE_LOCK:
+        expired = [k for k, (ts, _) in _INSPECT_CACHE.items() if now - ts > _INSPECT_CACHE_TTL_SEC]
+        for k in expired:
+            _INSPECT_CACHE.pop(k, None)
+        while len(_INSPECT_CACHE) >= _INSPECT_CACHE_MAX_ENTRIES:
+            oldest_key = min(_INSPECT_CACHE, key=lambda k: _INSPECT_CACHE[k][0])
+            _INSPECT_CACHE.pop(oldest_key, None)
+        _INSPECT_CACHE[url] = (now, info)
+
+
+def _detect_js_runtimes() -> dict[str, dict[str, str | None]]:
+    """Detect installed JS runtimes (deno, node, bun, qjs) for yt-dlp EJS challenges."""
+    runtimes: dict[str, dict[str, str | None]] = {}
+    for binary, key in (("deno", "deno"), ("node", "node"), ("bun", "bun"), ("qjs", "quickjs")):
+        found = shutil.which(binary)
+        if found:
+            runtimes[key] = {"path": found}
+    return runtimes
+
+
+def _base_youtube_opts() -> dict:
+    """Safe latency and reliability options (avoids http_chunk_size/dash-skip 403s)."""
+    opts: dict = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "socket_timeout": 15,
+        "retries": 10,
+        "fragment_retries": 10,
+        "extractor_retries": 3,
+        "file_access_retries": 3,
+        "check_formats": False,
+        "extractor_args": {"youtube": {"skip": ["translated_subs"]}},
+    }
+    runtimes = _detect_js_runtimes()
+    if runtimes:
+        opts["js_runtimes"] = runtimes
+    return opts
 
 
 def _format_speed(bytes_per_sec: float | None) -> str | None:
@@ -42,12 +109,14 @@ def get_yt_dlp_version() -> tuple[bool, str | None]:
 def inspect_youtube_url(raw_url: str) -> YouTubeVideoInfo:
     """Fetch video metadata and available resolutions without downloading media."""
     url = validate_youtube_url(raw_url)
+    cached = _get_cached_inspect(url)
+    if cached is not None:
+        return cached
+
     import yt_dlp  # type: ignore
 
     ydl_opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "noplaylist": True,
+        **_base_youtube_opts(),
         "skip_download": True,
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -118,7 +187,7 @@ def inspect_youtube_url(raw_url: str) -> YouTubeVideoInfo:
         reverse=True,
     )
 
-    return YouTubeVideoInfo(
+    result = YouTubeVideoInfo(
         video_id=str(info.get("id") or ""),
         title=str(info.get("title") or "Untitled Video"),
         uploader=info.get("uploader") or info.get("channel"),
@@ -132,6 +201,8 @@ def inspect_youtube_url(raw_url: str) -> YouTubeVideoInfo:
         quality_choices=quality_choices,
         formats=selected_formats[:24],
     )
+    _set_cached_inspect(url, result)
+    return result
 
 
 def download_youtube_media(
@@ -175,27 +246,45 @@ def download_youtube_media(
     # Progress scaling: if conversion follows download, download takes 0..60%, convert takes 60..100%
     dl_weight = 0.60 if needs_conversion else 0.98
 
-    title_holder = {"title": "YouTube Media", "thumb": None}
+    cached_info = _get_cached_inspect(url)
+    title_holder = {
+        "title": cached_info.title if cached_info else "YouTube Media",
+        "thumb": cached_info.thumbnail if cached_info else None,
+        "last_emit": 0.0,
+    }
 
     def progress_hook(d: dict) -> None:
         if cancel_event.is_set():
             raise yt_dlp.utils.DownloadCancelled("Download cancelled by user.")
 
+        info_dict = d.get("info_dict") or {}
+        discovered_new_title = False
+        if title_holder["title"] == "YouTube Media" and info_dict.get("title"):
+            title_holder["title"] = str(info_dict["title"])
+            discovered_new_title = True
+        if not title_holder["thumb"] and info_dict.get("thumbnail"):
+            title_holder["thumb"] = info_dict["thumbnail"]
+
         status = d.get("status")
         if status == "downloading":
+            now_mono = time.monotonic()
+            if not discovered_new_title and (now_mono - title_holder["last_emit"] < 0.25):
+                return
+            title_holder["last_emit"] = now_mono
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             downloaded = d.get("downloaded_bytes") or 0
             raw_pct = (downloaded / total * 100.0) if total > 0 else 0.0
             scaled_pct = round(min(99.0, raw_pct * dl_weight), 1)
             on_state(
                 "downloading",
-                "Downloading media streams...",
+                f"Downloading: {title_holder['title']}",
                 scaled_pct,
                 _format_speed(d.get("speed")),
                 _format_eta(d.get("eta")),
                 title_holder["thumb"],
             )
         elif status == "finished":
+            title_holder["last_emit"] = time.monotonic()
             on_state(
                 "downloading",
                 "Stream downloaded, finalizing...",
@@ -225,32 +314,60 @@ def download_youtube_media(
             merge_fmt = "mkv"
 
     ydl_opts: dict = {
-        "quiet": True,
-        "no_warnings": True,
-        "noplaylist": True,
+        **_base_youtube_opts(),
         "format": format_selector,
         "ffmpeg_location": ffmpeg_exe,
         "outtmpl": str(job_tmp / "source.%(ext)s"),
         "progress_hooks": [progress_hook],
+        "concurrent_fragment_downloads": 8,
+        "buffer_size": 65536,
+        "updatetime": False,
     }
     if merge_fmt:
         ydl_opts["merge_output_format"] = merge_fmt
 
     try:
-        on_state("inspecting", "Fetching video metadata...", 2.0, None, None, None)
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-            if cancel_event.is_set():
-                raise InterruptedError("Download cancelled by user.")
-            title = str((info or {}).get("title") or "YouTube Media")
-            thumb = (info or {}).get("thumbnail")
-            title_holder["title"] = title
-            title_holder["thumb"] = thumb
-            on_state("downloading", f"Downloading: {title}", 5.0, None, None, thumb)
-            ydl.download([url])
+        on_state(
+            "downloading",
+            f"Downloading: {title_holder['title']}",
+            3.0,
+            None,
+            None,
+            title_holder["thumb"],
+        )
+        info = None
+        for attempt in range(2):
+            try:
+                # Single-pass extraction + download avoids fetching/decrypting YouTube player data twice
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(url, download=True)
+                break
+            except yt_dlp.utils.DownloadCancelled:
+                raise
+            except Exception as exc:
+                is_transient_403 = "403" in str(exc) or "forbidden" in str(exc).lower()
+                if attempt == 0 and is_transient_403 and not cancel_event.is_set():
+                    for partial in job_tmp.glob("*.part"):
+                        partial.unlink(missing_ok=True)
+                    on_state(
+                        "downloading",
+                        f"Retrying stream download: {title_holder['title']}",
+                        4.0,
+                        None,
+                        None,
+                        title_holder["thumb"],
+                    )
+                    if cancel_event.wait(1.0):
+                        raise InterruptedError("Download cancelled by user.") from exc
+                    continue
+                raise
 
         if cancel_event.is_set():
             raise InterruptedError("Download cancelled by user.")
+
+        if info:
+            title_holder["title"] = str(info.get("title") or title_holder["title"])
+            title_holder["thumb"] = info.get("thumbnail") or title_holder["thumb"]
 
         downloaded_files = [p for p in job_tmp.iterdir() if p.is_file() and not p.name.endswith(".part")]
         if not downloaded_files:

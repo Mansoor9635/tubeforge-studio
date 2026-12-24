@@ -55,7 +55,7 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title="TubeForge Studio",
         description="YouTube & Instagram Media Downloader & Local Conversion Studio",
-        version="1.1.0",
+        version="1.2.1",
         lifespan=lifespan,
     )
 

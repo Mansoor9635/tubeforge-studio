@@ -120,6 +120,13 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     if (!queuedUrl.isNullOrBlank()) {
                         inspectCurrentUrl()
                     }
+                    // Keep bundled yt-dlp current in the background so YouTube stays fast and unthrottled
+                    viewModelScope.launch {
+                        engine.autoUpdateYtDlpIfNeeded()?.let { updatedHealth ->
+                            _state.update { it.copy(health = updatedHealth) }
+                            _messages.tryEmit("yt-dlp updated to ${updatedHealth.ytDlpVersion ?: "latest"}")
+                        }
+                    }
                 }
                 .onFailure { exc ->
                     _state.update {
@@ -198,7 +205,17 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             _state.update { it.copy(isInspecting = true) }
-            runCatching { engine.inspectMedia(target) }
+            runCatching {
+                engine.inspectMedia(target) { preview ->
+                    _state.update { cur ->
+                        if (cur.isInspecting && cur.urlInput.trim() == target) {
+                            cur.copy(inspectedInfo = preview)
+                        } else {
+                            cur
+                        }
+                    }
+                }
+            }
                 .onSuccess { info ->
                     val defaultFormat = when {
                         info.platform == "instagram" && (info.mediaType == "image" || info.mediaType == "carousel") -> "original"

@@ -6,8 +6,8 @@
 
 A local-first desktop, web, and Android application for downloading YouTube videos/audio and public Instagram posts, reels, and carousels, trimming clips, and converting media across 13 video, audio, and animated GIF formats — with no cloud uploads and no subscriptions.
 
-[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.1.0-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudioSetup.exe)
-[![Download Android APK](https://img.shields.io/badge/Download-Standalone_Android_APK_v1.2.0-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.0/TubeForgeStudio-v1.2.0.apk)
+[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.2.1-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudioSetup.exe)
+[![Download Android APK](https://img.shields.io/badge/Download-Standalone_Android_APK_v1.2.1-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudio-v1.2.1.apk)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -56,7 +56,7 @@ TubeForge Studio pairs two battle-tested open-source engines — **[yt-dlp](http
 
 Use it in whichever mode fits your workflow:
 - **Windows Desktop App (`TubeForgeStudioSetup.exe`):** One-click Windows installer bundling Python, FastAPI, `yt-dlp`, FFmpeg, and an Edge WebView2 native window — zero developer setup required.
-- **Standalone Android App (`TubeForgeStudio-v1.2.0.apk`) & PWA:** 100% independent native Kotlin + Jetpack Compose Material 3 app with **embedded Python, `yt-dlp`, QuickJS (`libqjs.so`), and FFmpeg `7.1.1`** — requires **no PC, Windows app, or external server**. Saves directly to `Downloads/TubeForgeStudio` via `MediaStore.Downloads` and supports Android Share-Sheet integration and in-app `yt-dlp` updates. Also installable as a Chrome PWA when self-hosting the web app.
+- **Standalone Android App (`TubeForgeStudio-v1.2.1.apk`) & PWA:** 100% independent native Kotlin + Jetpack Compose Material 3 app with **embedded Python, `yt-dlp` (with automatic background updates), QuickJS (`libqjs.so`), and FFmpeg `7.1.1`** — requires **no PC, Windows app, or external server**. Saves directly to `Downloads/TubeForgeStudio` via `MediaStore.Downloads` and supports Android Share-Sheet integration and in-app `yt-dlp` updates. Also installable as a Chrome PWA when self-hosting the web app.
 - **Local Web App (`run.py`):** Self-hosted browser workbench on `http://127.0.0.1:8000` (or LAN).
 - **Containerized Web Service (`Dockerfile` / `railway.toml`):** Ready to deploy on Docker or Railway.
 
@@ -75,7 +75,8 @@ It is built for:
 | Feature | Details |
 |---|---|
 | **Windows Setup Installer** | Standalone `TubeForgeStudioSetup.exe` (`58.54 MB`) with bundled runtime, shortcuts, and standard Windows uninstaller |
-| **Standalone Android App + PWA** | Independent Kotlin/Jetpack Compose APK (`TubeForgeStudio-v1.2.0.apk`, `162.49 MB`) with embedded Python, `yt-dlp`, and FFmpeg `7.1.1` (no PC required), Share-Sheet support, `MediaStore.Downloads`, and in-app `yt-dlp` updater |
+| **Standalone Android App + PWA** | Independent Kotlin/Jetpack Compose APK (`TubeForgeStudio-v1.2.1.apk`, `162.44 MB`) with embedded Python, `yt-dlp`, and FFmpeg `7.1.1` (no PC required), auto-updating `yt-dlp`, Share-Sheet support, and `MediaStore.Downloads` |
+| **Fast YouTube Inspect & Download** | Single-pass extraction/download (no double fetch), 10-minute inspect cache, instant YouTube oEmbed preview on Android, concurrent fragment downloads (`-N 8`), 64 KB buffers, throttled `state.json` I/O, and transient HTTP 403 retry |
 | **YouTube Inspector & Downloader** | Preview thumbnail, duration, channel, view count, and stream resolutions up to 4K (2160p) or audio-only extraction (`noplaylist=True`) |
 | **Instagram Downloads** | Public Instagram posts (`/p/`), reels (`/reel/`, `/reels/`), TV (`/tv/`), photo posts (OpenGraph fallback), and multi-slide carousels (packaged as `.zip`) |
 | **13 Output Formats** | MP4 (H.264), MP4 (HEVC), MKV, WebM, MOV, AVI, Animated GIF, MP3, M4A, WAV, FLAC, OGG, Opus — plus `Original` native output for Instagram |
@@ -138,8 +139,8 @@ It is built for:
 
 ### Option A — Windows Installer (`.exe`) — No Python or FFmpeg Required
 
-1. Download **`TubeForgeStudioSetup.exe`** (`58.54 MB`) from [GitHub Releases v1.1.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.1.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudioSetup.exe)).
-   - SHA-256: `d4aedb1039d95e3a97ebd9db83f2c2fe2c1411a6fac2257efb7b81d855762d2a`
+1. Download **`TubeForgeStudioSetup.exe`** (`58.54 MB`) from [GitHub Releases v1.2.1](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.2.1) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudioSetup.exe)).
+   - SHA-256: `5436185819e088fb676c528d0f862abc72e8b9fefcfec743deae173c7e26fb91`
 2. Run `TubeForgeStudioSetup.exe` and follow the setup wizard (supports per-user install without admin rights or system-wide install with UAC, optional Desktop icon, and Start Menu shortcuts).
 3. Launch **TubeForge Studio** — it opens in a dedicated desktop window with Python, `yt-dlp`, `httpx`, and FFmpeg built in.
 
@@ -149,9 +150,9 @@ It is built for:
 
 ### Option B — Android App (`.apk`) & PWA
 
-#### Native Standalone Android APK (`v1.2.0` — No PC or Server Required)
-1. Download **`TubeForgeStudio-v1.2.0.apk`** (`162.49 MB`) from [GitHub Releases v1.2.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.2.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.0/TubeForgeStudio-v1.2.0.apk)).
-   - SHA-256: `c3947a29274ea9370181e353cee2d6d79030a4e1551b12266a68ebc4ebc899d3`
+#### Native Standalone Android APK (`v1.2.1` — No PC or Server Required)
+1. Download **`TubeForgeStudio-v1.2.1.apk`** (`162.44 MB`) from [GitHub Releases v1.2.1](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.2.1) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudio-v1.2.1.apk)).
+   - SHA-256: `6e548bd97755eb4c83870c683b6fad32bb497789e3f70533e09b985a05950aa5`
    - Universal APK covering `arm64-v8a`, `armeabi-v7a`, and `x86_64` (`com.tubeforge.studio`, `minSdk 26`, `targetSdk 35`, debug-signed). Allow **Install unknown apps** when prompted by Android.
 2. Open **TubeForge Studio** — on first launch it unpacks the embedded Python, `yt-dlp`, and FFmpeg `7.1.1` runtime automatically (takes a few seconds; the top-bar badge switches from `Loading...` to green **`On-Device`**).
 3. Start downloading YouTube videos, public Instagram posts/reels/carousels, or converting local phone files immediately — no Windows app or server needed. Use **Settings → Update yt-dlp Engine** anytime to stay up to date.
@@ -223,7 +224,7 @@ docker build -t tubeforge-studio .
 docker run -p 8000:8000 tubeforge-studio
 ```
 
-On **Railway**, connect the GitHub repository — Railway detects `Dockerfile` and `railway.toml`, injects `PORT`, health-checks `/api/health`, and exposes a public HTTPS URL automatically (which you can also enter into the Android app's **Settings** tab).
+On **Railway**, connect the GitHub repository — Railway detects `Dockerfile` and `railway.toml`, injects `PORT`, health-checks `/api/health`, and exposes a public HTTPS URL automatically.
 
 ---
 
@@ -388,7 +389,7 @@ tubeforge-studio/
 ├── assets/
 │   └── tubeforge.ico            # Multi-size Windows application icon
 ├── installer/
-│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script (v1.1.0)
+│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script (v1.2.1)
 ├── scripts/
 │   ├── build_windows.ps1        # Builds TubeForgeStudio.exe and TubeForgeStudioSetup.exe
 │   └── generate_assets.py       # Generates Windows .ico, PWA icons, and Android mipmaps

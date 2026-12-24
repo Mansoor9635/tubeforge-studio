@@ -11,7 +11,8 @@
 - **Android Share Sheet Integration:** Tap **Share → TubeForge Studio** inside the YouTube or Instagram app to auto-fill and inspect the link.
 - **On-Device Media Converter:** Pick any video or audio file from your phone, inspect codecs/resolution/duration/bitrate with FFmpeg, trim clips, strip audio, adjust resolution/FPS/bitrate, and convert across all 13 TubeForge Studio formats.
 - **Queue, Library, Save & Share:** Track live conversion/download progress, cancel active jobs, filter stored files (`All`, `Downloads`, `Converted`, `Uploads`), save straight to **`Downloads/TubeForgeStudio`** via `MediaStore.Downloads`, or share directly via `FileProvider`.
-- **Built-in `yt-dlp` Updater:** Update `yt-dlp` directly from **Settings → Update yt-dlp Engine** whenever YouTube or Instagram updates stream formats — no APK reinstall needed.
+- **Built-in & Automatic `yt-dlp` Updater:** Automatically checks and updates stale bundled `yt-dlp` in the background (at most once per 24h), and lets you manually run **Settings → Update yt-dlp Engine** anytime — no APK reinstall needed.
+- **Fast Inspect & Downloads:** Instant YouTube oEmbed preview while full format tiers load, 10-minute in-memory inspect cache, zero duplicate `yt-dlp` inspect before download, concurrent fragment downloads (`-N 8`), 64 KB buffers, throttled `state.json` flash writes, and single transient HTTP 403 retry.
 - **Self-Healing First Launch:** Automatically recovers if first-launch FFmpeg package extraction is ever interrupted.
 
 ## Requirements
