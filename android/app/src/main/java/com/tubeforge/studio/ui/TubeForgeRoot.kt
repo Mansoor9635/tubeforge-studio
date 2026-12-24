@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -93,7 +94,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color(0x8A060A18),
+                        containerColor = Color(0xE8060A18),
                         titleContentColor = StudioText,
                     ),
                     title = {
@@ -101,7 +102,11 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("TubeForge Studio", fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                "TubeForge Studio",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
                             StatusPill(
                                 text = when {
                                     state.isInitializing -> "Loading..."

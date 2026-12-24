@@ -44,6 +44,7 @@ import com.tubeforge.studio.ui.theme.StudioCard
 import com.tubeforge.studio.ui.theme.StudioInput
 import com.tubeforge.studio.ui.theme.StudioMuted
 import com.tubeforge.studio.ui.theme.StudioWarning
+import com.tubeforge.studio.ui.theme.studioTextFieldColors
 
 @Composable
 fun ConverterScreen(
@@ -252,6 +253,9 @@ fun ConverterScreen(
                             onValueChange = onTrimStartChange,
                             label = { Text("Trim Start") },
                             placeholder = { Text("00:05") },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = studioTextFieldColors(),
+                            textStyle = MaterialTheme.typography.bodyMedium,
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -260,6 +264,9 @@ fun ConverterScreen(
                             onValueChange = onTrimEndChange,
                             label = { Text("Trim End") },
                             placeholder = { Text("00:25") },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = studioTextFieldColors(),
+                            textStyle = MaterialTheme.typography.bodyMedium,
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )

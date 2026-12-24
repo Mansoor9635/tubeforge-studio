@@ -75,6 +75,7 @@ import com.tubeforge.studio.ui.theme.StudioInstagram
 import com.tubeforge.studio.ui.theme.StudioMuted
 import com.tubeforge.studio.ui.theme.StudioWhatsApp
 import com.tubeforge.studio.ui.theme.StudioYouTube
+import com.tubeforge.studio.ui.theme.studioTextFieldColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -191,6 +192,8 @@ fun DownloaderScreen(
                         onValueChange = onUrlChange,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
+                        colors = studioTextFieldColors(),
+                        textStyle = MaterialTheme.typography.bodyLarge,
                         label = { Text("Video, Post or Story URL") },
                         placeholder = { Text("YouTube, Instagram, or Facebook link...") },
                         singleLine = true,
@@ -296,11 +299,11 @@ fun DownloaderScreen(
 
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = StudioCard),
                 border = BorderStroke(1.dp, StudioBorder),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Output Configuration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,6 +369,9 @@ fun DownloaderScreen(
                                 onValueChange = onTrimStartChange,
                                 label = { Text("Trim Start") },
                                 placeholder = { Text("00:30") },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = studioTextFieldColors(),
+                                textStyle = MaterialTheme.typography.bodyMedium,
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
@@ -374,6 +380,9 @@ fun DownloaderScreen(
                                 onValueChange = onTrimEndChange,
                                 label = { Text("Trim End") },
                                 placeholder = { Text("02:15") },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = studioTextFieldColors(),
+                                textStyle = MaterialTheme.typography.bodyMedium,
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
@@ -456,6 +465,9 @@ fun SimpleDropdown(
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
+            shape = RoundedCornerShape(14.dp),
+            colors = studioTextFieldColors(),
+            textStyle = MaterialTheme.typography.bodyLarge,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)

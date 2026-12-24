@@ -42,6 +42,10 @@ const els = {
   },
   pillIndicator: document.getElementById("pill-nav-indicator"),
   btnStatusToConverter: document.getElementById("btn-status-to-converter"),
+  statFormats: document.getElementById("stat-formats"),
+  statActiveJobs: document.getElementById("stat-active-jobs"),
+  statLibraryFiles: document.getElementById("stat-library-files"),
+  quickPlatformBtns: Array.from(document.querySelectorAll("[data-platform-quick]")),
   // YouTube & Instagram downloader
   detectedPlatformBadge: document.getElementById("detected-platform-badge"),
   ytPlatformPill: document.getElementById("yt-platform-pill"),
@@ -427,6 +431,8 @@ function renderJobs() {
 
   const activeCount = state.jobs.filter((j) => !["completed", "failed", "cancelled"].includes(j.status)).length;
   els.libraryBadge.textContent = String(activeCount > 0 ? activeCount : state.files.length);
+  if (els.statActiveJobs) els.statActiveJobs.textContent = String(activeCount);
+  if (els.statLibraryFiles) els.statLibraryFiles.textContent = String(state.files.length);
 }
 
 function renderFiles() {
@@ -486,6 +492,8 @@ function renderFiles() {
 
   const activeCount = state.jobs.filter((j) => !["completed", "failed", "cancelled"].includes(j.status)).length;
   els.libraryBadge.textContent = String(activeCount > 0 ? activeCount : state.files.length);
+  if (els.statActiveJobs) els.statActiveJobs.textContent = String(activeCount);
+  if (els.statLibraryFiles) els.statLibraryFiles.textContent = String(state.files.length);
 }
 
 function upsertJob(job) {
@@ -678,6 +686,25 @@ els.tabButtons.forEach((btn, idx) => {
 els.btnViewAllJobs.addEventListener("click", () => switchTab("library"));
 els.btnStatusToConverter?.addEventListener("click", () => switchTab("converter"));
 window.addEventListener("resize", () => movePillIndicator(state.activeTab));
+
+els.quickPlatformBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const plat = btn.dataset.platformQuick;
+    if (plat === "whatsapp") {
+      switchTab("status");
+      return;
+    }
+    const placeholders = {
+      youtube: "Paste YouTube URL (https://youtube.com/watch?v=... or shorts/...)",
+      instagram: "Paste public Instagram link (/p/..., /reel/..., /tv/...)",
+      facebook: "Paste public Facebook link (fb.watch/..., /reel/..., /posts/..., /stories/...)",
+    };
+    if (placeholders[plat]) {
+      els.ytUrlInput.placeholder = placeholders[plat];
+    }
+    els.ytUrlInput.focus();
+  });
+});
 
 els.ytUrlInput.addEventListener("input", () => {
   state.inspectedInfo = null;
@@ -1056,6 +1083,7 @@ async function bootstrap() {
   try {
     const health = await apiFetch("/api/health");
     state.profiles = health.profiles || [];
+    if (els.statFormats) els.statFormats.textContent = String(state.profiles.length || 13);
     state.appVersion = health.app_version || "";
     state.isDesktop = Boolean(health.is_desktop);
 

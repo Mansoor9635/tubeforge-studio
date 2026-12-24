@@ -102,10 +102,10 @@
         </div>
 
         <div class="platform-showcase" aria-label="Supported platforms">
-          <span class="showcase-chip showcase-chip--yt">YouTube 4K / Shorts</span>
-          <span class="showcase-chip showcase-chip--ig">Instagram Reels / Posts</span>
-          <span class="showcase-chip showcase-chip--fb">Facebook Videos / Stories</span>
-          <span class="showcase-chip showcase-chip--wa">WhatsApp Statuses</span>
+          <button class="showcase-chip showcase-chip--yt" type="button" data-platform-quick="youtube">YouTube 4K / Shorts</button>
+          <button class="showcase-chip showcase-chip--ig" type="button" data-platform-quick="instagram">Instagram Reels / Posts</button>
+          <button class="showcase-chip showcase-chip--fb" type="button" data-platform-quick="facebook">Facebook Videos / Stories</button>
+          <button class="showcase-chip showcase-chip--wa" type="button" data-platform-quick="whatsapp">WhatsApp Statuses</button>
         </div>
 
         <form id="yt-inspect-form" class="url-form" novalidate>
@@ -150,6 +150,29 @@
         </div>
       </div>
 
+      <div class="bento-stats" aria-label="Workspace overview">
+        <div class="stat-tile stat-tile--cyan">
+          <span class="stat-label">Platforms</span>
+          <strong class="stat-value">4</strong>
+          <span class="stat-sub">YT · IG · FB · WA</span>
+        </div>
+        <div class="stat-tile stat-tile--violet">
+          <span class="stat-label">Output Formats</span>
+          <strong id="stat-formats" class="stat-value">13</strong>
+          <span class="stat-sub">Video · Audio · GIF</span>
+        </div>
+        <div class="stat-tile stat-tile--magenta">
+          <span class="stat-label">Active Queue</span>
+          <strong id="stat-active-jobs" class="stat-value">0</strong>
+          <span class="stat-sub">Live jobs running</span>
+        </div>
+        <div class="stat-tile stat-tile--emerald">
+          <span class="stat-label">Library Files</span>
+          <strong id="stat-library-files" class="stat-value">0</strong>
+          <span class="stat-sub">Saved locally</span>
+        </div>
+      </div>
+
       <form id="yt-download-form" class="card config-card">
         <div class="config-header">
           <h3>Output Configuration</h3>
@@ -181,7 +204,9 @@
 
           <div class="form-field">
             <label for="yt-format">Target Format</label>
-            <select id="yt-format" name="target_format"></select>
+            <select id="yt-format" name="target_format">
+              <option value="mp4" selected>MP4 (H.264 / AAC)</option>
+            </select>
           </div>
 
           <div class="form-field" id="yt-preset-group">

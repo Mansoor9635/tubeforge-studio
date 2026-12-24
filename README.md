@@ -6,8 +6,8 @@
 
 A local-first desktop, web, and Android application for downloading YouTube videos/audio and public Instagram posts, reels, and carousels, trimming clips, and converting media across 13 video, audio, and animated GIF formats — with no cloud uploads and no subscriptions.
 
-[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.4.0-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.4.0/TubeForgeStudioSetup.exe)
-[![Download Android APK](https://img.shields.io/badge/Download-Standalone_Android_APK_v1.4.0-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.4.0/TubeForgeStudio-v1.4.0.apk)
+[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.5.0-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.5.0/TubeForgeStudioSetup.exe)
+[![Download Android APK](https://img.shields.io/badge/Download-Standalone_Android_APK_v1.5.0-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.5.0/TubeForgeStudio-v1.5.0.apk)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -56,7 +56,7 @@ TubeForge Studio pairs two battle-tested open-source engines — **[yt-dlp](http
 
 Use it in whichever mode fits your workflow:
 - **Windows Desktop App (`TubeForgeStudioSetup.exe`):** One-click Windows installer bundling Python, FastAPI, `yt-dlp`, FFmpeg, and an Edge WebView2 native window — zero developer setup required.
-- **Standalone Android App (`TubeForgeStudio-v1.4.0.apk`) & PWA:** 100% independent native Kotlin + Jetpack Compose Material 3 app with **aurora-glass UI, bouncy spring animations, iOS-style floating pill bottom navigation bar, YouTube/Instagram/Facebook downloader, WhatsApp Status Saver, embedded Python, `yt-dlp` (auto-updating), FFmpeg `7.1.1`, and built-in GitHub Releases self-updater**.
+- **Standalone Android App (`TubeForgeStudio-v1.5.0.apk`) & PWA:** 100% independent native Kotlin + Jetpack Compose Material 3 app with **high-contrast typography, aurora-glass UI, bouncy spring animations, iOS-style floating pill bottom navigation bar, YouTube/Instagram/Facebook downloader, WhatsApp Status Saver, embedded Python, `yt-dlp` (auto-updating), FFmpeg `7.1.1`, and built-in GitHub Releases self-updater**.
 - **Local Web App (`run.py`):** Self-hosted browser workbench on `http://127.0.0.1:8000` (or LAN).
 - **Containerized Web Service (`Dockerfile` / `railway.toml`):** Ready to deploy on Docker or Railway.
 
@@ -142,8 +142,8 @@ It is built for:
 
 ### Option A — Windows Installer (`.exe`) — No Python or FFmpeg Required
 
-1. Download **`TubeForgeStudioSetup.exe`** (`58.57 MB`) from [GitHub Releases v1.4.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.4.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.4.0/TubeForgeStudioSetup.exe)).
-   - SHA-256: `b1756e4b76647d900ee88c7fd16fa24251686e0b138befa952391d70be3ff02b`
+1. Download **`TubeForgeStudioSetup.exe`** (`58.58 MB`) from [GitHub Releases v1.5.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.5.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.5.0/TubeForgeStudioSetup.exe)).
+   - SHA-256: `e26165cda4134bb733faedb38d8ed6f06445051dc720ded34266e7d186272c35`
 2. Run `TubeForgeStudioSetup.exe` and follow the setup wizard (supports per-user install without admin rights or system-wide install with UAC, optional Desktop icon, and Start Menu shortcuts).
 3. Launch **TubeForge Studio** — it opens in a dedicated desktop window with Python, `yt-dlp`, `httpx`, and FFmpeg built in.
 
@@ -153,9 +153,9 @@ It is built for:
 
 ### Option B — Android App (`.apk`) & PWA
 
-#### Native Standalone Android APK (`v1.4.0` — No PC or Server Required)
-1. Download **`TubeForgeStudio-v1.4.0.apk`** (`162.53 MB`) from [GitHub Releases v1.4.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.4.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.4.0/TubeForgeStudio-v1.4.0.apk)).
-   - SHA-256: `3aa95f07e46907eedcb1387b05149cf7df83f5ee014307f0469c39552ea20402`
+#### Native Standalone Android APK (`v1.5.0` — No PC or Server Required)
+1. Download **`TubeForgeStudio-v1.5.0.apk`** (`162.53 MB`) from [GitHub Releases v1.5.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.5.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.5.0/TubeForgeStudio-v1.5.0.apk)).
+   - SHA-256: `508a7de0702bc91f16eb9c6ee39a9d8370887f1ac691d4285f12d032a67b931a`
    - Universal APK covering `arm64-v8a`, `armeabi-v7a`, and `x86_64` (`com.tubeforge.studio`, `minSdk 26`, `targetSdk 35`, debug-signed). Allow **Install unknown apps** when prompted by Android.
 2. Open **TubeForge Studio** — on first launch it unpacks the embedded Python, `yt-dlp`, and FFmpeg `7.1.1` runtime automatically (takes a few seconds; the top-bar badge switches from `Loading...` to green **`On-Device`**).
 3. Start downloading YouTube videos, public Instagram posts/reels/carousels, or converting local phone files immediately — no Windows app or server needed. Use **Settings → Update yt-dlp Engine** anytime to stay up to date.
@@ -392,7 +392,7 @@ tubeforge-studio/
 ├── assets/
 │   └── tubeforge.ico            # Multi-size Windows application icon
 ├── installer/
-│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script (v1.4.0)
+│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script (v1.5.0)
 ├── scripts/
 │   ├── build_windows.ps1        # Builds TubeForgeStudio.exe and TubeForgeStudioSetup.exe
 │   └── generate_assets.py       # Generates Windows .ico, PWA icons, and Android mipmaps

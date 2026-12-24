@@ -126,29 +126,29 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
 
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(StudioAccent.copy(alpha = 0.24f), Color.Transparent),
+                colors = listOf(StudioAccent.copy(alpha = 0.15f), Color.Transparent),
                 center = Offset(w * (0.2f + 0.1f * cos(phase)), h * (0.12f + 0.05f * sin(phase))),
-                radius = w * 0.85f,
+                radius = w * 0.8f,
             ),
-            radius = w * 0.85f,
+            radius = w * 0.8f,
             center = Offset(w * (0.2f + 0.1f * cos(phase)), h * (0.12f + 0.05f * sin(phase))),
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(StudioViolet.copy(alpha = 0.24f), Color.Transparent),
+                colors = listOf(StudioViolet.copy(alpha = 0.16f), Color.Transparent),
                 center = Offset(w * (0.85f - 0.12f * sin(phase)), h * (0.34f + 0.08f * cos(phase))),
-                radius = w * 0.9f,
+                radius = w * 0.85f,
             ),
-            radius = w * 0.9f,
+            radius = w * 0.85f,
             center = Offset(w * (0.85f - 0.12f * sin(phase)), h * (0.34f + 0.08f * cos(phase))),
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(StudioMagenta.copy(alpha = 0.18f), Color.Transparent),
+                colors = listOf(StudioMagenta.copy(alpha = 0.12f), Color.Transparent),
                 center = Offset(w * (0.45f + 0.14f * cos(phase * 0.8f)), h * (0.86f - 0.05f * sin(phase))),
-                radius = w * 0.8f,
+                radius = w * 0.78f,
             ),
-            radius = w * 0.8f,
+            radius = w * 0.78f,
             center = Offset(w * (0.45f + 0.14f * cos(phase * 0.8f)), h * (0.86f - 0.05f * sin(phase))),
         )
     }
@@ -163,8 +163,8 @@ fun StatusPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = tint.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+        color = tint.copy(alpha = 0.20f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.55f)),
     ) {
         Text(
             text = text,
@@ -173,7 +173,7 @@ fun StatusPill(
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
         )
     }
 }
@@ -222,16 +222,16 @@ fun IosPillBottomBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .height(72.dp)
                 .shadow(
                     elevation = 24.dp,
                     shape = RoundedCornerShape(999.dp),
-                    ambientColor = StudioAccent.copy(alpha = 0.3f),
-                    spotColor = StudioViolet.copy(alpha = 0.35f),
+                    ambientColor = StudioAccent.copy(alpha = 0.28f),
+                    spotColor = StudioViolet.copy(alpha = 0.34f),
                 )
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xD90D132B))
-                .border(1.dp, rimBrush, RoundedCornerShape(999.dp))
+                .background(Color(0xF20A1024))
+                .border(1.2.dp, rimBrush, RoundedCornerShape(999.dp))
                 .padding(6.dp),
         ) {
             val slotWidth = maxWidth / tabs.size.toFloat()
@@ -271,7 +271,7 @@ fun IosPillBottomBar(
                         label = "tabIconScale",
                     )
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) Color.White else Color(0xFFB5C3E0),
+                        targetValue = if (isSelected) Color.White else Color(0xFFD1DCF2),
                         animationSpec = tween(220),
                         label = "tabColor",
                     )
@@ -294,7 +294,7 @@ fun IosPillBottomBar(
                                     contentDescription = spec.label,
                                     tint = contentColor,
                                     modifier = Modifier
-                                        .size(21.dp)
+                                        .size(22.dp)
                                         .graphicsLayer {
                                             scaleX = iconScale
                                             scaleY = iconScale
@@ -312,20 +312,20 @@ fun IosPillBottomBar(
                                         Text(
                                             text = activeJobsCount.coerceAtMost(9).toString(),
                                             color = Color(0xFF050713),
-                                            fontSize = 9.sp,
+                                            fontSize = 9.5.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                         )
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = spec.label,
                                 color = contentColor,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Clip,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
