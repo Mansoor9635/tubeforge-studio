@@ -22,6 +22,7 @@ from app.config import (
     is_frozen,
     resolve_ffmpeg_executable,
 )
+from app.facebook_engine import inspect_facebook_url
 from app.instagram_engine import inspect_instagram_url
 from app.job_manager import NON_CONVERTIBLE_EXTENSIONS, JobManager
 from app.media_engine import probe_media
@@ -185,12 +186,34 @@ def create_app() -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    @application.post("/api/facebook/inspect", response_model=YouTubeVideoInfo)
+    async def facebook_inspect(payload: MediaInspectRequest):
+        try:
+            return await asyncio.to_thread(inspect_facebook_url, payload.url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not inspect Facebook link: {exc}") from exc
+
+    @application.post("/api/facebook/download", response_model=JobRecord, status_code=202)
+    async def facebook_download(payload: MediaDownloadRequest, request: Request):
+        try:
+            return _manager(request).start_facebook_job(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     @application.post("/api/media/inspect", response_model=YouTubeVideoInfo)
     async def media_inspect(payload: MediaInspectRequest):
         try:
             _, platform = validate_media_url(payload.url)
             if platform == "instagram":
                 return await asyncio.to_thread(inspect_instagram_url, payload.url)
+            if platform == "facebook":
+                return await asyncio.to_thread(inspect_facebook_url, payload.url)
             return await asyncio.to_thread(inspect_youtube_url, payload.url)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

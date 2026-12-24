@@ -1,6 +1,8 @@
 package com.tubeforge.studio.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,11 +17,13 @@ import com.tubeforge.studio.data.MediaFileRecord
 import com.tubeforge.studio.data.MediaProbeInfo
 import com.tubeforge.studio.data.MediaSourceInfo
 import com.tubeforge.studio.data.ProfileDescriptor
+import com.tubeforge.studio.data.WhatsAppStatusItem
 import com.tubeforge.studio.engine.AppUpdateInfo
 import com.tubeforge.studio.engine.AppUpdateManager
 import com.tubeforge.studio.engine.ConversionProfiles
 import com.tubeforge.studio.engine.LocalTubeForgeEngine
 import com.tubeforge.studio.engine.LocalValidators
+import com.tubeforge.studio.engine.WhatsAppStatusManager
 import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +39,7 @@ import java.util.UUID
 
 enum class AppTab(val label: String) {
     DOWNLOAD("Download"),
+    STATUS("Status"),
     CONVERT("Convert"),
     LIBRARY("Library"),
     SETTINGS("Settings"),
@@ -87,6 +92,12 @@ data class TubeForgeUiState(
     val jobs: List<JobRecord> = emptyList(),
     val files: List<MediaFileRecord> = emptyList(),
     val libraryFilter: String = "all",
+    // WhatsApp Status Saver
+    val waIsBusiness: Boolean = false,
+    val waHasPermission: Boolean = false,
+    val waStatuses: List<WhatsAppStatusItem> = emptyList(),
+    val waFilter: String = "all",
+    val isLoadingWaStatuses: Boolean = false,
 ) {
     val profiles: List<ProfileDescriptor>
         get() = health?.profiles?.takeIf { it.isNotEmpty() } ?: ConversionProfiles.DESCRIPTORS
@@ -96,6 +107,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     private val store = LocalStorageStore(application)
     private val engine = LocalTubeForgeEngine(application, store)
     private val appUpdater = AppUpdateManager(application)
+    private val waManager = WhatsAppStatusManager(application)
     private val activeJobCoroutines = mutableMapOf<String, Job>()
     private var pendingSharedUrl: String? = null
 
@@ -113,6 +125,80 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         initializeEngine()
+        refreshWaStatuses()
+    }
+
+    fun buildWaFolderPickerIntent(isBusiness: Boolean): Intent = waManager.buildFolderPickerIntent(isBusiness)
+
+    fun onWaFolderGranted(uri: Uri) {
+        waManager.persistTreePermission(uri, _state.value.waIsBusiness)
+        refreshWaStatuses()
+        _messages.tryEmit("WhatsApp status folder connected")
+    }
+
+    fun toggleWaBusiness(isBusiness: Boolean) {
+        _state.update { it.copy(waIsBusiness = isBusiness) }
+        refreshWaStatuses()
+    }
+
+    fun setWaFilter(filter: String) {
+        _state.update { it.copy(waFilter = filter) }
+    }
+
+    fun refreshWaStatuses() {
+        val isBiz = _state.value.waIsBusiness
+        val granted = waManager.hasGrantedFolder(isBiz)
+        _state.update { it.copy(waHasPermission = granted, isLoadingWaStatuses = granted) }
+        if (!granted) {
+            _state.update { it.copy(waStatuses = emptyList(), isLoadingWaStatuses = false) }
+            return
+        }
+        viewModelScope.launch {
+            runCatching { waManager.loadStatuses(isBiz) }
+                .onSuccess { list ->
+                    _state.update { it.copy(waStatuses = list, isLoadingWaStatuses = false) }
+                }
+                .onFailure { exc ->
+                    _state.update { it.copy(isLoadingWaStatuses = false) }
+                    _messages.tryEmit("Could not read statuses: ${exc.message}")
+                }
+        }
+    }
+
+    suspend fun loadWaVideoThumb(item: WhatsAppStatusItem): Bitmap? = waManager.loadVideoThumbnail(item)
+
+    fun saveWaStatus(item: WhatsAppStatusItem) {
+        viewModelScope.launch {
+            runCatching { waManager.saveStatusToDownloads(item) }
+                .onSuccess { loc -> _messages.tryEmit("Saved status to $loc") }
+                .onFailure { exc -> _messages.tryEmit("Save failed: ${exc.message}") }
+        }
+    }
+
+    fun shareWaStatus(item: WhatsAppStatusItem) {
+        viewModelScope.launch {
+            runCatching {
+                val (rec, file) = waManager.importStatusToWorkspace(item, store)
+                refreshLibraryAndJobs()
+                DownloadHelper.shareFile(getApplication(), file, rec.mimeType)
+            }.onFailure { exc ->
+                _messages.tryEmit("Share failed: ${exc.message}")
+            }
+        }
+    }
+
+    fun convertWaStatus(item: WhatsAppStatusItem) {
+        viewModelScope.launch {
+            runCatching {
+                val (rec, _) = waManager.importStatusToWorkspace(item, store)
+                refreshLibraryAndJobs()
+                rec.fileId
+            }.onSuccess { fileId ->
+                selectSourceFile(fileId, switchToConverter = true)
+            }.onFailure { exc ->
+                _messages.tryEmit("Could not import status: ${exc.message}")
+            }
+        }
     }
 
     fun initializeEngine() {
@@ -297,7 +383,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         val st = _state.value
         val target = st.urlInput.trim()
         if (target.isEmpty()) {
-            _messages.tryEmit("Paste a YouTube or Instagram link first.")
+            _messages.tryEmit("Paste a YouTube, Instagram, or Facebook link first.")
             return
         }
         viewModelScope.launch {
@@ -314,10 +400,11 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
                 .onSuccess { info ->
+                    val isMeta = info.platform == "instagram" || info.platform == "facebook"
                     val defaultFormat = when {
-                        info.platform == "instagram" && (info.mediaType == "image" || info.mediaType == "carousel") -> "original"
+                        isMeta && (info.mediaType == "image" || info.mediaType == "carousel") -> "original"
                         st.downloadMode == "audio" -> "mp3"
-                        info.platform == "instagram" -> "original"
+                        isMeta -> "original"
                         else -> st.downloadFormat
                     }
                     val defaultQuality = when {
@@ -382,7 +469,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         val st = _state.value
         val rawUrl = st.urlInput.trim()
         if (rawUrl.isEmpty()) {
-            _messages.tryEmit("Enter a YouTube or Instagram URL first.")
+            _messages.tryEmit("Enter a YouTube, Instagram, or Facebook URL first.")
             return
         }
         val validated = runCatching { LocalValidators.validateMediaUrl(rawUrl) }
@@ -403,14 +490,24 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             reencodeForCompatibility = st.downloadCompatReencode,
         )
 
+        val platLabel = when (platform) {
+            "instagram" -> "Instagram"
+            "facebook" -> "Facebook"
+            else -> "YouTube"
+        }
+        val jobKind = when (platform) {
+            "instagram" -> "instagram_download"
+            "facebook" -> "facebook_download"
+            else -> "youtube_download"
+        }
         val jobId = UUID.randomUUID().toString().replace("-", "").take(12)
         val now = Instant.now().toString()
         val job = JobRecord(
             jobId = jobId,
-            kind = if (platform == "instagram") "instagram_download" else "youtube_download",
+            kind = jobKind,
             status = "queued",
             title = st.inspectedInfo?.title?.takeIf { it.isNotBlank() }
-                ?: if (platform == "instagram") "Queued Instagram Download" else "Queued YouTube Download",
+                ?: "Queued $platLabel Download",
             stageLabel = "Queued...",
             progress = 0.0,
             createdAt = now,
@@ -421,7 +518,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         )
         store.upsertJob(job)
         refreshLibraryAndJobs()
-        _messages.tryEmit("${if (platform == "instagram") "Instagram" else "YouTube"} download started")
+        _messages.tryEmit("$platLabel download started")
 
         val handle = viewModelScope.launch {
             engine.runDownloadJob(

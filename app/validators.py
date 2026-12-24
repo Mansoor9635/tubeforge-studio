@@ -30,6 +30,23 @@ ALLOWED_INSTAGRAM_CDN_SUFFIXES = (
     ".instagram.com",
 )
 
+ALLOWED_FACEBOOK_HOSTS = {
+    "facebook.com",
+    "www.facebook.com",
+    "m.facebook.com",
+    "web.facebook.com",
+    "mbasic.facebook.com",
+    "fb.watch",
+    "www.fb.watch",
+}
+
+ALLOWED_FACEBOOK_CDN_SUFFIXES = (
+    ".fbcdn.net",
+    ".facebook.com",
+    ".fbsbx.com",
+    ".cdninstagram.com",
+)
+
 WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
     *(f"COM{i}" for i in range(1, 10)),
@@ -112,8 +129,64 @@ def validate_instagram_url(raw_url: str) -> str:
     raise ValueError("Please provide a direct Instagram post (/p/), reel (/reel/), TV (/tv/), or story URL.")
 
 
+def validate_facebook_url(raw_url: str) -> str:
+    """Validate that a user-supplied URL is a direct public Facebook video, reel, post, or story URL."""
+    url = raw_url.strip()
+    if not url or any(ch in url for ch in ("\n", "\r", "\0", "\t")):
+        raise ValueError("Invalid URL characters.")
+
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("URL must start with http:// or https://.")
+
+    host = (parsed.hostname or "").lower()
+    if host not in ALLOWED_FACEBOOK_HOSTS:
+        raise ValueError(
+            "Please enter a valid Facebook URL (facebook.com/reel/..., /watch, /posts/..., /stories/..., or fb.watch/...)."
+        )
+
+    segments = [seg for seg in parsed.path.split("/") if seg]
+    if host in {"fb.watch", "www.fb.watch"}:
+        if not segments:
+            raise ValueError("Short fb.watch URL must include a video ID.")
+        return url
+
+    if not segments:
+        raise ValueError("Facebook URL must point to a specific video, reel, post, or story.")
+
+    qs = parse_qs(parsed.query)
+    first = segments[0].lower()
+
+    # /watch?v=... or /watch/?v=...
+    if first == "watch":
+        if qs.get("v") and qs["v"][0].strip():
+            return url
+        if len(segments) >= 2 and segments[1].strip():
+            return url
+        raise ValueError("Facebook watch URL must include a video ID (?v=...).")
+
+    # /reel/ID, /reels/ID, /videos/ID, /stories/USER/ID, /share/v|r|p/ID, /photo/?fbid=...
+    if first in {"reel", "reels", "videos", "share", "stories", "posts"}:
+        if len(segments) >= 2 and segments[1].strip():
+            return url
+        raise ValueError("Facebook URL is missing a post, video, or story ID.")
+
+    if first in {"photo", "photo.php", "permalink.php", "story.php", "video.php"}:
+        if any(qs.get(k) for k in ("fbid", "story_fbid", "v", "id")):
+            return url
+        raise ValueError("Facebook link is missing its post or video identifier.")
+
+    # /<page_or_user>/videos|posts|reels|reel|photos/...
+    if len(segments) >= 3 and segments[1].lower() in {"videos", "posts", "reel", "reels", "photos", "stories"}:
+        return url
+
+    raise ValueError(
+        "Please provide a direct Facebook video, reel (/reel/), post (/posts/), watch (fb.watch), or story (/stories/) URL."
+    )
+
+
 def detect_media_platform(raw_url: str) -> str:
-    """Identify whether a URL belongs to YouTube or Instagram."""
+    """Identify whether a URL belongs to YouTube, Instagram, or Facebook."""
     url = raw_url.strip()
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
@@ -121,16 +194,20 @@ def detect_media_platform(raw_url: str) -> str:
         return "youtube"
     if host in ALLOWED_INSTAGRAM_HOSTS:
         return "instagram"
+    if host in ALLOWED_FACEBOOK_HOSTS:
+        return "facebook"
     raise ValueError(
-        "Unsupported URL. Paste a valid YouTube (youtube.com, youtu.be) or Instagram (instagram.com) link."
+        "Unsupported URL. Paste a valid YouTube, Instagram, or Facebook link."
     )
 
 
 def validate_media_url(raw_url: str) -> tuple[str, str]:
-    """Validate a YouTube or Instagram URL and return (cleaned_url, platform)."""
+    """Validate a YouTube, Instagram, or Facebook URL and return (cleaned_url, platform)."""
     platform = detect_media_platform(raw_url)
     if platform == "youtube":
         return validate_youtube_url(raw_url), "youtube"
+    if platform == "facebook":
+        return validate_facebook_url(raw_url), "facebook"
     return validate_instagram_url(raw_url), "instagram"
 
 
@@ -141,6 +218,15 @@ def is_allowed_instagram_cdn_url(raw_url: str) -> bool:
         return False
     host = (parsed.hostname or "").lower()
     return any(host == suffix.lstrip(".") or host.endswith(suffix) for suffix in ALLOWED_INSTAGRAM_CDN_SUFFIXES)
+
+
+def is_allowed_facebook_cdn_url(raw_url: str) -> bool:
+    """Allow only HTTPS URLs from official Facebook/Meta media CDN hosts."""
+    parsed = urlparse(raw_url.strip())
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    return any(host == suffix.lstrip(".") or host.endswith(suffix) for suffix in ALLOWED_FACEBOOK_CDN_SUFFIXES)
 
 
 def parse_timestamp(value: str | None) -> float | None:

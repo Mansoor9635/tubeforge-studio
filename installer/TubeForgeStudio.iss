@@ -1,7 +1,7 @@
 ; Inno Setup 6 installer script for TubeForge Studio
 
 #define MyAppName "TubeForge Studio"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "Mansoor9635"
 #define MyAppURL "https://github.com/Mansoor9635/tubeforge-studio"
 #define MyAppExeName "TubeForgeStudio.exe"

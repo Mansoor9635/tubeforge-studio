@@ -32,6 +32,23 @@ object LocalValidators {
         ".instagram.com",
     )
 
+    val ALLOWED_FACEBOOK_HOSTS = setOf(
+        "facebook.com",
+        "www.facebook.com",
+        "m.facebook.com",
+        "web.facebook.com",
+        "mbasic.facebook.com",
+        "fb.watch",
+        "www.fb.watch",
+    )
+
+    private val ALLOWED_FACEBOOK_CDN_SUFFIXES = listOf(
+        ".fbcdn.net",
+        ".facebook.com",
+        ".fbsbx.com",
+        ".cdninstagram.com",
+    )
+
     private val WINDOWS_RESERVED_NAMES = setOf(
         "CON", "PRN", "AUX", "NUL",
         *(1..9).map { "COM$it" }.toTypedArray(),
@@ -123,21 +140,66 @@ object LocalValidators {
         throw IllegalArgumentException("Please provide a direct Instagram post (/p/), reel (/reel/), TV (/tv/), or story URL.")
     }
 
+    fun validateFacebookUrl(rawUrl: String): String {
+        val (url, uri) = parseSafeUri(rawUrl)
+        val host = uri.host?.lowercase().orEmpty()
+        if (host !in ALLOWED_FACEBOOK_HOSTS) {
+            throw IllegalArgumentException(
+                "Please enter a valid Facebook URL (facebook.com/reel/..., /watch, /posts/..., /stories/..., or fb.watch/...)."
+            )
+        }
+        val segments = uri.rawPath.orEmpty().split('/').filter { it.isNotBlank() }
+        if (host == "fb.watch" || host == "www.fb.watch") {
+            if (segments.isEmpty()) throw IllegalArgumentException("Short fb.watch URL must include a video ID.")
+            return url
+        }
+        if (segments.isEmpty()) {
+            throw IllegalArgumentException("Facebook URL must point to a specific video, reel, post, or story.")
+        }
+        val first = segments[0].lowercase()
+        if (first == "watch") {
+            val v = parseQueryParam(uri.rawQuery, "v")
+            if (!v.isNullOrBlank() || segments.size >= 2) return url
+            throw IllegalArgumentException("Facebook watch URL must include a video ID (?v=...).")
+        }
+        if (first in setOf("reel", "reels", "videos", "share", "stories", "posts")) {
+            if (segments.size >= 2 && segments[1].isNotBlank()) return url
+            throw IllegalArgumentException("Facebook URL is missing a post, video, or story ID.")
+        }
+        if (first in setOf("photo", "photo.php", "permalink.php", "story.php", "video.php")) {
+            if (listOf("fbid", "story_fbid", "v", "id").any { !parseQueryParam(uri.rawQuery, it).isNullOrBlank() }) {
+                return url
+            }
+            throw IllegalArgumentException("Facebook link is missing its post or video identifier.")
+        }
+        if (segments.size >= 3 && segments[1].lowercase() in setOf("videos", "posts", "reel", "reels", "photos", "stories")) {
+            return url
+        }
+        throw IllegalArgumentException(
+            "Please provide a direct Facebook video, reel (/reel/), post (/posts/), watch (fb.watch), or story (/stories/) URL."
+        )
+    }
+
     fun detectMediaPlatform(rawUrl: String): String {
         val (_, uri) = parseSafeUri(rawUrl)
         val host = uri.host?.lowercase().orEmpty()
         return when {
             host in ALLOWED_YOUTUBE_HOSTS -> "youtube"
             host in ALLOWED_INSTAGRAM_HOSTS -> "instagram"
+            host in ALLOWED_FACEBOOK_HOSTS -> "facebook"
             else -> throw IllegalArgumentException(
-                "Unsupported URL. Paste a valid YouTube (youtube.com, youtu.be) or Instagram (instagram.com) link."
+                "Unsupported URL. Paste a valid YouTube, Instagram, or Facebook link."
             )
         }
     }
 
     fun validateMediaUrl(rawUrl: String): Pair<String, String> {
         val platform = detectMediaPlatform(rawUrl)
-        val cleaned = if (platform == "youtube") validateYouTubeUrl(rawUrl) else validateInstagramUrl(rawUrl)
+        val cleaned = when (platform) {
+            "youtube" -> validateYouTubeUrl(rawUrl)
+            "facebook" -> validateFacebookUrl(rawUrl)
+            else -> validateInstagramUrl(rawUrl)
+        }
         return cleaned to platform
     }
 
@@ -146,6 +208,15 @@ object LocalValidators {
         if (uri.scheme?.lowercase() != "https") return false
         val host = uri.host?.lowercase().orEmpty()
         return ALLOWED_INSTAGRAM_CDN_SUFFIXES.any { suffix ->
+            host == suffix.removePrefix(".") || host.endsWith(suffix)
+        }
+    }
+
+    fun isAllowedFacebookCdnUrl(rawUrl: String): Boolean {
+        val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return false
+        if (uri.scheme?.lowercase() != "https") return false
+        val host = uri.host?.lowercase().orEmpty()
+        return ALLOWED_FACEBOOK_CDN_SUFFIXES.any { suffix ->
             host == suffix.removePrefix(".") || host.endsWith(suffix)
         }
     }

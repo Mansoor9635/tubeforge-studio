@@ -93,7 +93,7 @@ fun ConverterScreen(
 
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = StudioCard),
                 border = BorderStroke(1.dp, StudioBorder),
             ) {
@@ -170,7 +170,7 @@ fun ConverterScreen(
 
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = StudioCard),
                 border = BorderStroke(1.dp, StudioBorder),
             ) {
@@ -285,6 +285,6 @@ fun ConverterScreen(
             }
         }
 
-        item { Spacer(Modifier.height(16.dp)) }
+        item { Spacer(Modifier.height(112.dp)) }
     }
 }

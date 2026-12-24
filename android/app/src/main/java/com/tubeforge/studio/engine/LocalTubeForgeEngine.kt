@@ -280,6 +280,14 @@ class LocalTubeForgeEngine(
                         }
                         throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
                     }
+                    if (platform == "facebook") {
+                        val lower = msg.lowercase()
+                        if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower || "cannot parse" in lower) {
+                            val tags = LocalFacebookHelper.fetchPublicOgInfo(url)
+                            return@coroutineScope LocalFacebookHelper.buildInfoFromOg(url, tags)
+                        }
+                        throw IllegalArgumentException(LocalFacebookHelper.normalizeFriendlyError(msg))
+                    }
                     throw IOException("Could not inspect URL: $msg")
                 }
 
@@ -289,14 +297,18 @@ class LocalTubeForgeEngine(
                         val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
                         return@coroutineScope LocalInstagramHelper.buildInfoFromOg(url, tags)
                     }
+                    if (platform == "facebook") {
+                        val tags = LocalFacebookHelper.fetchPublicOgInfo(url)
+                        return@coroutineScope LocalFacebookHelper.buildInfoFromOg(url, tags)
+                    }
                     throw IOException("Unable to extract video information from the provided URL.")
                 }
 
                 val root = json.parseToJsonElement(rawJson).jsonObject
-                if (platform == "instagram") {
-                    parseInstagramInfo(url, root)
-                } else {
-                    parseYouTubeInfo(url, root)
+                when (platform) {
+                    "instagram" -> parseInstagramInfo(url, root)
+                    "facebook" -> parseInstagramInfo(url, root).copy(platform = "facebook")
+                    else -> parseYouTubeInfo(url, root)
                 }
             } finally {
                 fullFinished.set(true)
@@ -582,8 +594,19 @@ class LocalTubeForgeEngine(
             initialize()
             val (startSec, endSec) = LocalValidators.validateTrimRange(req.startTime, req.endTime)
             val isInstagram = platform == "instagram"
+            val isFacebook = platform == "facebook"
+            val isMeta = isInstagram || isFacebook
+            val platName = when {
+                isInstagram -> "Instagram"
+                isFacebook -> "Facebook"
+                else -> "YouTube"
+            }
             var resolvedTitle = titleHint?.takeIf { it.isNotBlank() }
-                ?: if (isInstagram) "Instagram Post ${LocalInstagramHelper.extractShortcode(req.url)}" else "YouTube Media"
+                ?: when {
+                    isInstagram -> "Instagram Post ${LocalInstagramHelper.extractShortcode(req.url)}"
+                    isFacebook -> "Facebook Media ${LocalFacebookHelper.extractFbId(req.url)}"
+                    else -> "YouTube Media"
+                }
             var resolvedThumb = thumbnailHint
 
             val isOriginal = req.targetFormat == "original"
@@ -604,16 +627,16 @@ class LocalTubeForgeEngine(
                 )
             val dlWeight = if (needsPostConvert) 0.62 else 0.96
 
-            updateJob("inspecting", "Preparing ${if (isInstagram) "Instagram" else "YouTube"} download...", 3.0, title = resolvedTitle, thumbnail = resolvedThumb)
+            updateJob("inspecting", "Preparing $platName download...", 3.0, title = resolvedTitle, thumbnail = resolvedThumb)
 
             // Avoid spawning a duplicate Python yt-dlp inspect process before download:
             // reuse in-memory inspect cache first, else use fast YouTube oEmbed (~0.5s HTTP)
             if (titleHint.isNullOrBlank()) {
-                val cached = if (!isInstagram) getCachedInspect(req.url) else null
+                val cached = if (!isMeta) getCachedInspect(req.url) else null
                 if (cached != null) {
                     if (cached.title.isNotBlank()) resolvedTitle = cached.title
                     if (!cached.thumbnail.isNullOrBlank()) resolvedThumb = cached.thumbnail
-                } else if (!isInstagram) {
+                } else if (!isMeta) {
                     fetchYouTubeOembed(req.url)?.let { meta ->
                         if (meta.title.isNotBlank()) resolvedTitle = meta.title
                         if (!meta.thumbnail.isNullOrBlank()) resolvedThumb = meta.thumbnail
@@ -628,7 +651,7 @@ class LocalTubeForgeEngine(
             val heightFilter = if (req.quality in setOf("best", "original")) "" else "[height<=${req.quality.toInt()}]"
             val formatSelector = when {
                 req.mode == "audio" -> "bestaudio/best"
-                !isInstagram && req.targetFormat == "mp4" && !needsPostConvert ->
+                !isMeta && req.targetFormat == "mp4" && !needsPostConvert ->
                     "bestvideo${heightFilter}[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/" +
                         "bestvideo${heightFilter}[ext=mp4]+bestaudio[ext=m4a]/" +
                         "bestvideo${heightFilter}+bestaudio/best${heightFilter}/best"
@@ -643,10 +666,10 @@ class LocalTubeForgeEngine(
                 addOption("--extractor-retries", "3")
                 addOption("--no-mtime")
                 addOption("-f", formatSelector)
-                if (isInstagram) {
-                    addOption("-N", "4")
-                    addOption("--retries", "5")
-                    addOption("--fragment-retries", "5")
+                if (isMeta) {
+                    addOption("-N", if (isFacebook) "6" else "4")
+                    addOption("--retries", "6")
+                    addOption("--fragment-retries", "6")
                     addOption("-o", File(jobTmp, "slide_%(autonumber)02d.%(ext)s").absolutePath)
                 } else {
                     addOption("--no-playlist")
@@ -704,6 +727,13 @@ class LocalTubeForgeEngine(
                             }
                             throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
                         }
+                        if (isFacebook) {
+                            if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower || "cannot parse" in lower) {
+                                usedOgFallback = true
+                                break
+                            }
+                            throw IllegalArgumentException(LocalFacebookHelper.normalizeFriendlyError(msg))
+                        }
                         val isTransient403 = "403" in lower || "forbidden" in lower
                         if (attempt == 0 && isTransient403 && !cancelFlag.get()) {
                             attempt++
@@ -721,26 +751,50 @@ class LocalTubeForgeEngine(
             }
 
             if (usedOgFallback) {
-                val tags = LocalInstagramHelper.fetchPublicOgInfo(req.url)
-                resolvedTitle = (tags["og:title"] ?: resolvedTitle).trim()
-                val ogImage = tags["og:image"]
-                val ogVideo = tags["og:video"]
-                if (!ogImage.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogImage)) {
-                    resolvedThumb = ogImage
-                }
-                when {
-                    !ogVideo.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogVideo) -> {
-                        updateJob("downloading", "Downloading: $resolvedTitle", 40.0, title = resolvedTitle, thumbnail = resolvedThumb)
-                        LocalInstagramHelper.downloadCdnAsset(ogVideo, jobTmp, "slide_01", "video")
+                if (isFacebook) {
+                    val tags = LocalFacebookHelper.fetchPublicOgInfo(req.url)
+                    resolvedTitle = (tags["og:title"] ?: resolvedTitle).trim()
+                    val ogImage = tags["og:image"]
+                    val ogVideo = tags["og:video:secure_url"] ?: tags["og:video"]
+                    if (!ogImage.isNullOrBlank() && LocalValidators.isAllowedFacebookCdnUrl(ogImage)) {
+                        resolvedThumb = ogImage
                     }
-                    !ogImage.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogImage) -> {
-                        if (req.mode == "audio") {
-                            throw IllegalArgumentException("This Instagram post is an image — select Original format instead of Audio Only.")
+                    when {
+                        !ogVideo.isNullOrBlank() && LocalValidators.isAllowedFacebookCdnUrl(ogVideo) -> {
+                            updateJob("downloading", "Downloading: $resolvedTitle", 40.0, title = resolvedTitle, thumbnail = resolvedThumb)
+                            LocalFacebookHelper.downloadCdnAsset(ogVideo, jobTmp, "slide_01", "video")
                         }
-                        updateJob("downloading", "Downloading: $resolvedTitle", 45.0, title = resolvedTitle, thumbnail = resolvedThumb)
-                        LocalInstagramHelper.downloadCdnAsset(ogImage, jobTmp, "slide_01", "image")
+                        !ogImage.isNullOrBlank() && LocalValidators.isAllowedFacebookCdnUrl(ogImage) -> {
+                            if (req.mode == "audio") {
+                                throw IllegalArgumentException("This Facebook post is an image — select Original format instead of Audio Only.")
+                            }
+                            updateJob("downloading", "Downloading: $resolvedTitle", 45.0, title = resolvedTitle, thumbnail = resolvedThumb)
+                            LocalFacebookHelper.downloadCdnAsset(ogImage, jobTmp, "slide_01", "image")
+                        }
+                        else -> throw IOException("No downloadable public photo or video was found in this Facebook post.")
                     }
-                    else -> throw IOException("No downloadable public photo or video was found in this Instagram post.")
+                } else {
+                    val tags = LocalInstagramHelper.fetchPublicOgInfo(req.url)
+                    resolvedTitle = (tags["og:title"] ?: resolvedTitle).trim()
+                    val ogImage = tags["og:image"]
+                    val ogVideo = tags["og:video"]
+                    if (!ogImage.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogImage)) {
+                        resolvedThumb = ogImage
+                    }
+                    when {
+                        !ogVideo.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogVideo) -> {
+                            updateJob("downloading", "Downloading: $resolvedTitle", 40.0, title = resolvedTitle, thumbnail = resolvedThumb)
+                            LocalInstagramHelper.downloadCdnAsset(ogVideo, jobTmp, "slide_01", "video")
+                        }
+                        !ogImage.isNullOrBlank() && LocalValidators.isAllowedInstagramCdnUrl(ogImage) -> {
+                            if (req.mode == "audio") {
+                                throw IllegalArgumentException("This Instagram post is an image — select Original format instead of Audio Only.")
+                            }
+                            updateJob("downloading", "Downloading: $resolvedTitle", 45.0, title = resolvedTitle, thumbnail = resolvedThumb)
+                            LocalInstagramHelper.downloadCdnAsset(ogImage, jobTmp, "slide_01", "image")
+                        }
+                        else -> throw IOException("No downloadable public photo or video was found in this Instagram post.")
+                    }
                 }
             }
 
@@ -755,14 +809,23 @@ class LocalTubeForgeEngine(
                 throw IOException("Download finished without producing a media file.")
             }
 
-            val safeStem = LocalValidators.sanitizeFilename(resolvedTitle, fallback = if (isInstagram) "instagram_media" else "youtube_media")
+            val fallbackStem = when {
+                isInstagram -> "instagram_media"
+                isFacebook -> "facebook_media"
+                else -> "youtube_media"
+            }
+            val safeStem = LocalValidators.sanitizeFilename(resolvedTitle, fallback = fallbackStem)
             val unique = UUID.randomUUID().toString().replace("-", "").take(6)
 
-            // Multi-slide Instagram carousel -> ZIP archive
+            // Multi-slide Instagram/Facebook carousel -> ZIP archive
             if (downloadedFiles.size > 1) {
                 val zipFile = File(store.downloadsDir, "${safeStem}_$unique.zip")
-                updateJob("converting", "Packaging ${downloadedFiles.size} slides into ZIP...", 88.0, title = resolvedTitle)
-                LocalInstagramHelper.packageCarouselZip(downloadedFiles, zipFile, safeStem)
+                updateJob("converting", "Packaging ${downloadedFiles.size} items into ZIP...", 88.0, title = resolvedTitle)
+                if (isFacebook) {
+                    LocalFacebookHelper.packageCarouselZip(downloadedFiles, zipFile, safeStem)
+                } else {
+                    LocalInstagramHelper.packageCarouselZip(downloadedFiles, zipFile, safeStem)
+                }
                 val displayName = "$safeStem.zip"
                 val rec = store.registerFile(zipFile, "download", displayName, "application/zip", null)
                 updateJob(

@@ -21,6 +21,7 @@ class JobStatus(str, Enum):
 class JobKind(str, Enum):
     YOUTUBE_DOWNLOAD = "youtube_download"
     INSTAGRAM_DOWNLOAD = "instagram_download"
+    FACEBOOK_DOWNLOAD = "facebook_download"
     MEDIA_CONVERSION = "media_conversion"
 
 
@@ -67,7 +68,7 @@ class YouTubeVideoInfo(BaseModel):
     description: str | None = None
     quality_choices: list[str] = Field(default_factory=list)
     formats: list[FormatOption] = Field(default_factory=list)
-    platform: Literal["youtube", "instagram"] = "youtube"
+    platform: Literal["youtube", "instagram", "facebook"] = "youtube"
     media_type: Literal["video", "image", "carousel"] = "video"
     item_count: int = 1
     items: list[MediaCarouselItem] = Field(default_factory=list)

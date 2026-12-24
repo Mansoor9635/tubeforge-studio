@@ -174,10 +174,22 @@ fun formatBytes(bytes: Long?): String {
     return if (value >= 100.0) "%.0f %s".format(value, units[idx]) else "%.1f %s".format(value, units[idx])
 }
 
+data class WhatsAppStatusItem(
+    val id: String,
+    val name: String,
+    val uriString: String,
+    val isVideo: Boolean,
+    val sizeBytes: Long,
+    val lastModifiedMs: Long,
+    val mimeType: String,
+    val sourceLabel: String = "WhatsApp",
+)
+
 fun detectPlatform(url: String): String? {
     val lower = url.trim().lowercase()
     return when {
         "instagram.com" in lower || "instagr.am" in lower -> "instagram"
+        "facebook.com" in lower || "fb.watch" in lower -> "facebook"
         "youtube.com" in lower || "youtu.be" in lower -> "youtube"
         else -> null
     }

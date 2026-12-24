@@ -3,15 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TubeForge Studio — YouTube & Instagram Downloader & Media Converter</title>
-  <meta name="description" content="Download YouTube videos/audio and public Instagram posts, reels, and carousels, then convert media across MP4, HEVC, WebM, MKV, GIF, MP3, WAV, FLAC, and Opus.">
-  <meta name="theme-color" content="#0b0f19">
+  <title>TubeForge Studio — Futuristic Media Downloader &amp; Converter</title>
+  <meta name="description" content="Download YouTube videos/audio, public Instagram posts/reels/carousels, and public Facebook videos/reels/posts/stories, save WhatsApp statuses on Android, and convert across 13 formats.">
+  <meta name="theme-color" content="#050713">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+  <div class="aurora-bg" aria-hidden="true">
+    <div class="aurora-orb aurora-orb--cyan"></div>
+    <div class="aurora-orb aurora-orb--violet"></div>
+    <div class="aurora-orb aurora-orb--magenta"></div>
+    <div class="aurora-grid"></div>
+  </div>
+
   <a class="skip-link" href="#main-content">Skip to main workspace</a>
 
   <header class="topbar">
@@ -19,19 +26,20 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
-            <rect x="2" y="4" width="28" height="24" rx="7" fill="url(#tfGrad)"/>
-            <path d="M13 11.2L22 16L13 20.8V11.2Z" fill="#0B0F19"/>
+            <rect x="2" y="4" width="28" height="24" rx="8" fill="url(#tfGrad)"/>
+            <path d="M13 11L22.2 16L13 21V11Z" fill="#050713"/>
             <defs>
               <linearGradient id="tfGrad" x1="2" y1="4" x2="30" y2="28" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#38BDF8"/>
-                <stop offset="1" stop-color="#818CF8"/>
+                <stop stop-color="#22D3EE"/>
+                <stop offset="0.52" stop-color="#818CF8"/>
+                <stop offset="1" stop-color="#F472B6"/>
               </linearGradient>
             </defs>
           </svg>
         </div>
         <div>
           <h1 class="brand-title">TubeForge Studio</h1>
-          <p class="brand-subtitle">YouTube &amp; Instagram Downloader &amp; Media Conversion Workbench</p>
+          <p class="brand-subtitle">YouTube · Instagram · Facebook · WhatsApp · Converter</p>
         </div>
       </div>
 
@@ -43,47 +51,6 @@
         </button>
       </div>
     </div>
-
-    <nav class="container nav-bar" aria-label="Workspace sections">
-      <div class="tablist" role="tablist" aria-label="Studio modes">
-        <button
-          id="tab-btn-downloader"
-          class="tab-btn is-active"
-          type="button"
-          role="tab"
-          aria-selected="true"
-          aria-controls="panel-downloader"
-          data-tab="downloader"
-        >
-          YouTube &amp; Instagram
-        </button>
-        <button
-          id="tab-btn-converter"
-          class="tab-btn"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="panel-converter"
-          data-tab="converter"
-          tabindex="-1"
-        >
-          Media Converter
-        </button>
-        <button
-          id="tab-btn-library"
-          class="tab-btn"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="panel-library"
-          data-tab="library"
-          tabindex="-1"
-        >
-          Queue &amp; Library
-          <span id="library-count-badge" class="count-badge">0</span>
-        </button>
-      </div>
-    </nav>
   </header>
 
   <main id="main-content" class="container main-shell">
@@ -118,7 +85,7 @@
 
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- TAB 1: YOUTUBE DOWNLOADER -->
+    <!-- TAB 1: DOWNLOADER (YOUTUBE, INSTAGRAM, FACEBOOK) -->
     <section
       id="panel-downloader"
       class="tab-panel is-active"
@@ -126,24 +93,31 @@
       aria-labelledby="tab-btn-downloader"
     >
       <div class="card card--hero">
-        <div class="card-header">
+        <div class="card-header card-header--wrap">
           <div>
-            <h2>Download &amp; Convert from YouTube or Instagram</h2>
-            <p class="muted">Inspect YouTube videos or public Instagram posts, reels, and carousels — download originals, extract audio, or convert and trim on the fly.</p>
+            <h2>Omni-Media Downloader</h2>
+            <p class="muted">Inspect &amp; download from YouTube, public Instagram posts/reels/carousels, and public Facebook videos, reels, posts &amp; stories.</p>
           </div>
           <span id="detected-platform-badge" class="meta-pill is-hidden"></span>
         </div>
 
+        <div class="platform-showcase" aria-label="Supported platforms">
+          <span class="showcase-chip showcase-chip--yt">YouTube 4K / Shorts</span>
+          <span class="showcase-chip showcase-chip--ig">Instagram Reels / Posts</span>
+          <span class="showcase-chip showcase-chip--fb">Facebook Videos / Stories</span>
+          <span class="showcase-chip showcase-chip--wa">WhatsApp Statuses</span>
+        </div>
+
         <form id="yt-inspect-form" class="url-form" novalidate>
           <div class="url-input-group">
-            <label for="yt-url-input" class="sr-only">YouTube or Instagram URL</label>
+            <label for="yt-url-input" class="sr-only">YouTube, Instagram, or Facebook URL</label>
             <input
               id="yt-url-input"
               name="url"
               type="url"
               inputmode="url"
               autocomplete="off"
-              placeholder="Paste YouTube or Instagram URL (watch, shorts, reel, post, tv)..."
+              placeholder="Paste YouTube, Instagram, or Facebook link..."
               required
             >
             <button id="btn-paste-url" class="btn btn--ghost" type="button" title="Paste URL from clipboard">
@@ -154,13 +128,13 @@
             </button>
           </div>
           <p class="field-hint">
-            Supports YouTube (<code>watch</code>, <code>youtu.be</code>, <code>shorts</code>, <code>music</code>) and public Instagram (<code>/p/</code>, <code>/reel/</code>, <code>/tv/</code>, carousels). Carousels download as a single ZIP archive.
+            Supports YouTube (<code>watch</code>, <code>youtu.be</code>, <code>shorts</code>), public Instagram (<code>/p/</code>, <code>/reel/</code>, <code>/tv/</code>, carousels), and public Facebook (<code>fb.watch</code>, <code>/reel/</code>, <code>/videos/</code>, <code>/posts/</code>, public <code>/stories/</code>).
           </p>
         </form>
 
         <div id="yt-preview-card" class="yt-preview is-hidden" aria-live="polite">
           <div class="yt-preview-thumb-wrap">
-            <img id="yt-thumb" src="" alt="Video thumbnail preview">
+            <img id="yt-thumb" src="" alt="Media thumbnail preview">
             <span id="yt-duration-badge" class="duration-badge">0:00</span>
           </div>
           <div class="yt-preview-meta">
@@ -182,7 +156,7 @@
           <div class="segmented" role="radiogroup" aria-label="Download mode">
             <label class="seg-option">
               <input type="radio" name="yt-mode" value="video" checked>
-              <span>Video + Audio</span>
+              <span>Video / Post</span>
             </label>
             <label class="seg-option">
               <input type="radio" name="yt-mode" value="audio">
@@ -244,19 +218,62 @@
         <div id="yt-compat-row" class="toggle-row">
           <label class="checkbox-label">
             <input id="yt-compat-reencode" type="checkbox">
-            <span>Transcode to H.264 / AAC for universal device &amp; browser compatibility (slower than direct remux)</span>
+            <span>Transcode to H.264 / AAC for universal device &amp; browser compatibility</span>
           </label>
         </div>
 
         <div class="action-bar">
           <button id="btn-start-yt" class="btn btn--primary btn--lg" type="submit">
-            Start Download &amp; Convert
+            Launch Download &amp; Convert
           </button>
         </div>
       </form>
     </section>
 
-    <!-- TAB 2: MEDIA CONVERTER -->
+    <!-- TAB 2: WHATSAPP STATUS SAVER -->
+    <section
+      id="panel-status"
+      class="tab-panel"
+      role="tabpanel"
+      aria-labelledby="tab-btn-status"
+      hidden
+    >
+      <div class="card card--hero wa-hero">
+        <div class="card-header">
+          <div>
+            <h2>WhatsApp Status Saver</h2>
+            <p class="muted">Save viewed WhatsApp &amp; WhatsApp Business photo and video statuses directly on your Android phone with one tap.</p>
+          </div>
+          <span class="meta-pill platform-pill--wa">On-Device Android</span>
+        </div>
+
+        <div class="wa-feature-grid">
+          <div class="wa-tile">
+            <strong>Direct <code>.Statuses</code> Access</strong>
+            <p class="muted">Uses Android's official Storage Access Framework (Scoped Storage) to read viewed WhatsApp and WhatsApp Business statuses safely.</p>
+          </div>
+          <div class="wa-tile">
+            <strong>Save, Share or Convert</strong>
+            <p class="muted">Preview photos &amp; videos with thumbnails, export to <code>Downloads/TubeForgeStudio</code>, share immediately, or convert video statuses into MP3/GIF/MP4.</p>
+          </div>
+          <div class="wa-tile">
+            <strong>Windows &amp; Web Note</strong>
+            <p class="muted">WhatsApp Desktop does not expose a local <code>.Statuses</code> folder on Windows. To save statuses directly, open the <strong>Status</strong> tab in the Standalone Android App, or drop any saved status file into our Media Converter below.</p>
+          </div>
+        </div>
+
+        <div class="action-bar action-bar--wrap">
+          <a class="btn btn--wa btn--lg" href="https://github.com/Mansoor9635/tubeforge-studio/releases/latest" target="_blank" rel="noopener noreferrer">
+            Get Android APK (Status Saver)
+          </a>
+          <button id="btn-status-to-converter" class="btn btn--secondary btn--lg" type="button">
+            Open Media Converter
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MEDIA CONVERTER -->
     <section
       id="panel-converter"
       class="tab-panel"
@@ -269,7 +286,7 @@
           <div class="card-header">
             <div>
               <h2>1. Select Source Media</h2>
-              <p class="muted">Upload a local video or audio file, or choose a downloaded asset from your library.</p>
+              <p class="muted">Drop a local video or audio file, or choose an asset from your studio library.</p>
             </div>
           </div>
 
@@ -281,7 +298,7 @@
               accept=".mp4,.mkv,.webm,.mov,.avi,.flv,.m4v,.wmv,.ts,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma"
             >
             <div class="drop-zone-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8">
+              <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round"/>
               </svg>
@@ -326,7 +343,7 @@
           <div class="card-header">
             <div>
               <h2>2. Conversion Settings</h2>
-              <p class="muted">Transcode video containers, extract audio tracks, downscale resolution, trim clips, or build GIFs.</p>
+              <p class="muted">Transcode video containers, extract audio tracks, downscale, trim, or craft animated GIFs.</p>
             </div>
           </div>
 
@@ -409,7 +426,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: QUEUE & LIBRARY -->
+    <!-- TAB 4: QUEUE & LIBRARY -->
     <section
       id="panel-library"
       class="tab-panel"
@@ -421,7 +438,7 @@
         <div class="card-header">
           <div>
             <h2>All Jobs</h2>
-            <p class="muted">Monitor active downloads and conversions, cancel running tasks, or re-download outputs.</p>
+            <p class="muted">Track active downloads and conversions, cancel running tasks, or grab finished files.</p>
           </div>
         </div>
         <div id="all-jobs-list" class="jobs-list"></div>
@@ -431,7 +448,7 @@
         <div class="card-header card-header--wrap">
           <div>
             <h2>Media Library</h2>
-            <p class="muted">Files stored locally in the TubeForge workspace.</p>
+            <p class="muted">Files stored locally inside your TubeForge workspace.</p>
           </div>
           <div class="filter-pills" role="group" aria-label="Filter library files">
             <button class="filter-chip is-active" type="button" data-filter="all">All</button>
@@ -444,17 +461,88 @@
       </div>
     </section>
 
-    <!-- LIVE ACTIVITY STRIP (ALWAYS VISIBLE BELOW ACTIVE WORKSPACE) -->
+    <!-- LIVE ACTIVITY STRIP -->
     <section id="live-activity-section" class="card activity-strip" aria-label="Recent activity">
       <div class="activity-header">
-        <h3>Recent Activity</h3>
+        <h3>Live Activity</h3>
         <button id="btn-view-all-jobs" class="btn btn--ghost btn--sm" type="button">
-          Open Queue &amp; Library
+          Open Library
         </button>
       </div>
       <div id="recent-jobs-list" class="jobs-list"></div>
     </section>
   </main>
+
+  <!-- iOS-STYLE FLOATING PILL BOTTOM NAVIGATION BAR -->
+  <nav class="floating-pill-nav" aria-label="Workspace sections">
+    <div class="pill-nav-track" role="tablist" aria-label="Studio modes">
+      <div id="pill-nav-indicator" class="pill-nav-indicator" aria-hidden="true"></div>
+
+      <button
+        id="tab-btn-downloader"
+        class="pill-tab is-active"
+        type="button"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-downloader"
+        data-tab="downloader"
+      >
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+        </svg>
+        <span>Download</span>
+      </button>
+
+      <button
+        id="tab-btn-status"
+        class="pill-tab"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-status"
+        data-tab="status"
+        tabindex="-1"
+      >
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M9.5 9.5c.4 1.6 1.9 3.6 3.7 4.4l1.5-1.1 2.2 1.1-.8 2.1c-.9.3-2.9.2-5.4-2.1s-2.9-4.4-2.6-5.3l2.1-.8 1.1 2.2-1.1 1.5z"/>
+        </svg>
+        <span>Status</span>
+      </button>
+
+      <button
+        id="tab-btn-converter"
+        class="pill-tab"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-converter"
+        data-tab="converter"
+        tabindex="-1"
+      >
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h13l-3-3M20 17H7l3 3"/><path d="M17 7l-3 3M7 17l3-3"/>
+        </svg>
+        <span>Convert</span>
+      </button>
+
+      <button
+        id="tab-btn-library"
+        class="pill-tab"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-library"
+        data-tab="library"
+        tabindex="-1"
+      >
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>
+        </svg>
+        <span>Library</span>
+        <span id="library-count-badge" class="count-badge">0</span>
+      </button>
+    </div>
+  </nav>
 
   <script type="module" src="/static/app.js"></script>
 </body>

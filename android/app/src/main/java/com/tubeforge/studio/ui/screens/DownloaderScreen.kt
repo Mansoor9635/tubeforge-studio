@@ -2,6 +2,13 @@ package com.tubeforge.studio.ui.screens
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -63,9 +70,11 @@ import com.tubeforge.studio.ui.components.StatusPill
 import com.tubeforge.studio.ui.theme.StudioAccent
 import com.tubeforge.studio.ui.theme.StudioBorder
 import com.tubeforge.studio.ui.theme.StudioCard
-import com.tubeforge.studio.ui.theme.StudioDanger
+import com.tubeforge.studio.ui.theme.StudioFacebook
 import com.tubeforge.studio.ui.theme.StudioInstagram
 import com.tubeforge.studio.ui.theme.StudioMuted
+import com.tubeforge.studio.ui.theme.StudioWhatsApp
+import com.tubeforge.studio.ui.theme.StudioYouTube
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -92,12 +101,14 @@ fun DownloaderScreen(
     val inspected = state.inspectedInfo
     val detectedPlatform = detectPlatform(state.urlInput) ?: inspected?.platform
     val isInstagram = detectedPlatform == "instagram"
-    val isImageOrCarousel = inspected?.platform == "instagram" &&
+    val isFacebook = detectedPlatform == "facebook"
+    val isMeta = isInstagram || isFacebook
+    val isImageOrCarousel = (inspected?.platform == "instagram" || inspected?.platform == "facebook") &&
         (inspected.mediaType == "image" || inspected.mediaType == "carousel")
 
-    val formatOptions = remember(state.profiles, state.downloadMode, isInstagram) {
+    val formatOptions = remember(state.profiles, state.downloadMode, isMeta) {
         buildList {
-            if (isInstagram && state.downloadMode == "video") {
+            if (isMeta && state.downloadMode == "video") {
                 add("original" to "Original (Photo / Video / ZIP)")
             }
             state.profiles
@@ -131,31 +142,46 @@ fun DownloaderScreen(
 
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = StudioCard),
-                border = BorderStroke(1.dp, StudioBorder),
+                border = BorderStroke(1.dp, StudioAccent.copy(alpha = 0.34f)),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "YouTube & Instagram",
+                            text = "Omni-Media Downloader",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                         )
                         if (detectedPlatform != null) {
                             StatusPill(
-                                text = if (isInstagram) "Instagram" else "YouTube",
-                                tint = if (isInstagram) StudioInstagram else StudioDanger,
+                                text = when (detectedPlatform) {
+                                    "instagram" -> "Instagram"
+                                    "facebook" -> "Facebook"
+                                    else -> "YouTube"
+                                },
+                                tint = when (detectedPlatform) {
+                                    "instagram" -> StudioInstagram
+                                    "facebook" -> StudioFacebook
+                                    else -> StudioYouTube
+                                },
                             )
                         }
                     }
 
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusPill(text = "YouTube 4K", tint = StudioYouTube)
+                        StatusPill(text = "IG Reels/Posts", tint = StudioInstagram)
+                        StatusPill(text = "FB Videos/Stories", tint = StudioFacebook)
+                        StatusPill(text = "WA Status", tint = StudioWhatsApp)
+                    }
+
                     Text(
-                        text = "Paste a YouTube video/short link or a public Instagram post, reel, TV, or carousel link.",
+                        text = "Paste a YouTube video/short link, public Instagram post/reel/carousel, or public Facebook video, reel, post, or story link.",
                         style = MaterialTheme.typography.bodySmall,
                         color = StudioMuted,
                     )
@@ -164,8 +190,9 @@ fun DownloaderScreen(
                         value = state.urlInput,
                         onValueChange = onUrlChange,
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Video or Post URL") },
-                        placeholder = { Text("https://youtube.com/... or https://instagram.com/...") },
+                        shape = RoundedCornerShape(16.dp),
+                        label = { Text("Video, Post or Story URL") },
+                        placeholder = { Text("YouTube, Instagram, or Facebook link...") },
                         singleLine = true,
                         trailingIcon = {
                             IconButton(
@@ -196,56 +223,70 @@ fun DownloaderScreen(
                         }
                     }
 
-                    state.inspectedInfo?.let { info ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF0A0F1D)),
-                            ) {
-                                if (!info.thumbnail.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = info.thumbnail,
-                                        contentDescription = info.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                val badge = when (info.mediaType) {
-                                    "carousel" -> "${info.itemCount} slides (ZIP)"
-                                    "image" -> "Photo"
-                                    else -> info.durationString ?: "Video"
-                                }
+                    AnimatedVisibility(
+                        visible = state.inspectedInfo != null,
+                        enter = fadeIn() + scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)) + expandVertically(),
+                        exit = fadeOut(),
+                    ) {
+                        state.inspectedInfo?.let { info ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(8.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xDD080D1A))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 9f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFF070B18)),
                                 ) {
-                                    Text(badge, style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                    if (!info.thumbnail.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = info.thumbnail,
+                                            contentDescription = info.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                    val badge = when (info.mediaType) {
+                                        "carousel" -> "${info.itemCount} items (ZIP)"
+                                        "image" -> "Photo"
+                                        else -> info.durationString ?: "Video"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(8.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color(0xDD050713))
+                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                    ) {
+                                        Text(badge, style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                    }
                                 }
-                            }
-                            Text(info.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                StatusPill(
-                                    text = if (info.platform == "instagram") "Instagram" else "YouTube",
-                                    tint = if (info.platform == "instagram") StudioInstagram else StudioDanger,
-                                )
-                                if (!info.uploader.isNullOrBlank()) {
-                                    StatusPill(text = info.uploader, tint = StudioMuted)
+                                Text(info.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    StatusPill(
+                                        text = when (info.platform) {
+                                            "instagram" -> "Instagram"
+                                            "facebook" -> "Facebook"
+                                            else -> "YouTube"
+                                        },
+                                        tint = when (info.platform) {
+                                            "instagram" -> StudioInstagram
+                                            "facebook" -> StudioFacebook
+                                            else -> StudioYouTube
+                                        },
+                                    )
+                                    if (!info.uploader.isNullOrBlank()) {
+                                        StatusPill(text = info.uploader, tint = StudioMuted)
+                                    }
+                                    if (info.mediaType == "carousel") {
+                                        StatusPill(text = "${info.itemCount} items", tint = StudioAccent)
+                                    } else if (info.mediaType == "image") {
+                                        StatusPill(text = "Image Post", tint = StudioAccent)
+                                    }
                                 }
-                                if (info.mediaType == "carousel") {
-                                    StatusPill(text = "${info.itemCount} items", tint = StudioAccent)
-                                } else if (info.mediaType == "image") {
-                                    StatusPill(text = "Image Post", tint = StudioAccent)
+                                if (!info.description.isNullOrBlank()) {
+                                    Text(info.description, style = MaterialTheme.typography.bodySmall, color = StudioMuted, maxLines = 3)
                                 }
-                            }
-                            if (!info.description.isNullOrBlank()) {
-                                Text(info.description, style = MaterialTheme.typography.bodySmall, color = StudioMuted, maxLines = 3)
                             }
                         }
                     }
@@ -389,7 +430,7 @@ fun DownloaderScreen(
             }
         }
 
-        item { Spacer(Modifier.height(16.dp)) }
+        item { Spacer(Modifier.height(112.dp)) }
     }
 }
 
