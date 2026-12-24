@@ -1,8 +1,9 @@
 package com.tubeforge.studio.ui
 
 import android.app.Application
-import android.graphics.Bitmap
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,7 +25,6 @@ import com.tubeforge.studio.engine.ConversionProfiles
 import com.tubeforge.studio.engine.LocalTubeForgeEngine
 import com.tubeforge.studio.engine.LocalValidators
 import com.tubeforge.studio.engine.WhatsAppStatusManager
-import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,25 +34,32 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 
 enum class AppTab(val label: String) {
+    HOME("Home"),
     DOWNLOAD("Download"),
-    STATUS("Status"),
     CONVERT("Convert"),
-    LIBRARY("Library"),
+    LIBRARY("History"),
     SETTINGS("Settings"),
 }
 
 data class TubeForgeUiState(
-    val activeTab: AppTab = AppTab.DOWNLOAD,
+    val activeTab: AppTab = AppTab.HOME,
+    val showStatusSaver: Boolean = false,
+    val themeMode: String = "dark",
+    val defaultQuality: String = "1080",
+    val defaultFormat: String = "mp4",
     val health: HealthStatus? = null,
     val isInitializing: Boolean = true,
     val isUpdatingYtDlp: Boolean = false,
     val engineError: String? = null,
     val storageUsageBytes: Long = 0L,
-    // App self-updater (GitHub Releases)
+    val deviceFreeBytes: Long = 0L,
+    val deviceTotalBytes: Long = 0L,
+    // App self-updater
     val appVersion: String = BuildConfig.VERSION_NAME,
     val isCheckingAppUpdate: Boolean = false,
     val availableAppUpdate: AppUpdateInfo? = null,
@@ -88,10 +95,11 @@ data class TubeForgeUiState(
     val convertTrimEnd: String = "",
     val convertMute: Boolean = false,
     val isQueueingConvert: Boolean = false,
-    // Queue & Library
+    // Queue & History
     val jobs: List<JobRecord> = emptyList(),
     val files: List<MediaFileRecord> = emptyList(),
     val libraryFilter: String = "all",
+    val historyQuery: String = "",
     // WhatsApp Status Saver
     val waIsBusiness: Boolean = false,
     val waHasPermission: Boolean = false,
@@ -104,6 +112,7 @@ data class TubeForgeUiState(
 }
 
 class TubeForgeViewModel(application: Application) : AndroidViewModel(application) {
+    private val uiPrefs = application.getSharedPreferences("tubeforge_ui_prefs", Context.MODE_PRIVATE)
     private val store = LocalStorageStore(application)
     private val engine = LocalTubeForgeEngine(application, store)
     private val appUpdater = AppUpdateManager(application)
@@ -111,11 +120,23 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     private val activeJobCoroutines = mutableMapOf<String, Job>()
     private var pendingSharedUrl: String? = null
 
+    private val initialTheme = uiPrefs.getString("theme_mode", "dark") ?: "dark"
+    private val initialQuality = uiPrefs.getString("default_quality", "1080") ?: "1080"
+    private val initialFormat = uiPrefs.getString("default_format", "mp4") ?: "mp4"
+    private val initialDisk = store.deviceStorageBytes()
+
     private val _state = MutableStateFlow(
         TubeForgeUiState(
+            themeMode = initialTheme,
+            defaultQuality = initialQuality,
+            defaultFormat = initialFormat,
+            downloadQuality = initialQuality,
+            downloadFormat = initialFormat,
             jobs = store.listJobs(),
             files = store.listFiles(),
             storageUsageBytes = store.totalStorageBytes(),
+            deviceFreeBytes = initialDisk.first,
+            deviceTotalBytes = initialDisk.second,
         )
     )
     val state: StateFlow<TubeForgeUiState> = _state.asStateFlow()
@@ -126,6 +147,47 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         initializeEngine()
         refreshWaStatuses()
+    }
+
+    fun setThemeMode(mode: String) {
+        uiPrefs.edit().putString("theme_mode", mode).apply()
+        _state.update { it.copy(themeMode = mode) }
+    }
+
+    fun toggleQuickTheme() {
+        val next = if (_state.value.themeMode == "light") "dark" else "light"
+        setThemeMode(next)
+    }
+
+    fun setDefaultQuality(quality: String) {
+        uiPrefs.edit().putString("default_quality", quality).apply()
+        _state.update { it.copy(defaultQuality = quality, downloadQuality = quality) }
+    }
+
+    fun setDefaultFormat(format: String) {
+        uiPrefs.edit().putString("default_format", format).apply()
+        _state.update { it.copy(defaultFormat = format, downloadFormat = format) }
+    }
+
+    fun openStatusSaver() {
+        _state.update { it.copy(showStatusSaver = true) }
+        refreshWaStatuses()
+    }
+
+    fun closeStatusSaver() {
+        _state.update { it.copy(showStatusSaver = false) }
+    }
+
+    fun selectTabByKey(key: String) {
+        val tab = when (key) {
+            "home" -> AppTab.HOME
+            "download" -> AppTab.DOWNLOAD
+            "convert" -> AppTab.CONVERT
+            "library" -> AppTab.LIBRARY
+            "settings" -> AppTab.SETTINGS
+            else -> AppTab.HOME
+        }
+        selectTab(tab)
     }
 
     fun buildWaFolderPickerIntent(isBusiness: Boolean): Intent = waManager.buildFolderPickerIntent(isBusiness)
@@ -155,9 +217,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             runCatching { waManager.loadStatuses(isBiz) }
-                .onSuccess { list ->
-                    _state.update { it.copy(waStatuses = list, isLoadingWaStatuses = false) }
-                }
+                .onSuccess { list -> _state.update { it.copy(waStatuses = list, isLoadingWaStatuses = false) } }
                 .onFailure { exc ->
                     _state.update { it.copy(isLoadingWaStatuses = false) }
                     _messages.tryEmit("Could not read statuses: ${exc.message}")
@@ -170,7 +230,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     fun saveWaStatus(item: WhatsAppStatusItem) {
         viewModelScope.launch {
             runCatching { waManager.saveStatusToDownloads(item) }
-                .onSuccess { loc -> _messages.tryEmit("Saved status to $loc") }
+                .onSuccess { loc -> _messages.tryEmit("Saved to $loc") }
                 .onFailure { exc -> _messages.tryEmit("Save failed: ${exc.message}") }
         }
     }
@@ -181,9 +241,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 val (rec, file) = waManager.importStatusToWorkspace(item, store)
                 refreshLibraryAndJobs()
                 DownloadHelper.shareFile(getApplication(), file, rec.mimeType)
-            }.onFailure { exc ->
-                _messages.tryEmit("Share failed: ${exc.message}")
-            }
+            }.onFailure { exc -> _messages.tryEmit("Share failed: ${exc.message}") }
         }
     }
 
@@ -194,10 +252,9 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 refreshLibraryAndJobs()
                 rec.fileId
             }.onSuccess { fileId ->
+                _state.update { it.copy(showStatusSaver = false) }
                 selectSourceFile(fileId, switchToConverter = true)
-            }.onFailure { exc ->
-                _messages.tryEmit("Could not import status: ${exc.message}")
-            }
+            }.onFailure { exc -> _messages.tryEmit("Could not import status: ${exc.message}") }
         }
     }
 
@@ -206,27 +263,28 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             _state.update { it.copy(isInitializing = true, engineError = null) }
             runCatching { engine.initialize() }
                 .onSuccess { health ->
+                    val disk = store.deviceStorageBytes()
                     _state.update {
                         it.copy(
                             health = health,
                             isInitializing = false,
                             engineError = null,
                             storageUsageBytes = store.totalStorageBytes(),
+                            deviceFreeBytes = disk.first,
+                            deviceTotalBytes = disk.second,
                         )
                     }
                     val queuedUrl = pendingSharedUrl
                     pendingSharedUrl = null
                     if (!queuedUrl.isNullOrBlank()) {
-                        inspectCurrentUrl()
+                        inspectCurrentUrl(jumpToDownloader = true)
                     }
-                    // Keep bundled yt-dlp current in the background so YouTube stays fast and unthrottled
                     viewModelScope.launch {
                         engine.autoUpdateYtDlpIfNeeded()?.let { updatedHealth ->
                             _state.update { it.copy(health = updatedHealth) }
                             _messages.tryEmit("yt-dlp updated to ${updatedHealth.ytDlpVersion ?: "latest"}")
                         }
                     }
-                    // Silently check GitHub Releases for a newer APK version
                     checkForAppUpdates(silent = true)
                 }
                 .onFailure { exc ->
@@ -267,18 +325,13 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                         )
                     }
                     if (!silent) {
-                        if (info.updateAvailable) {
-                            _messages.tryEmit("Update v${info.latestVersion} is available!")
-                        } else {
-                            _messages.tryEmit("You're on the latest version (v${info.currentVersion}).")
-                        }
+                        if (info.updateAvailable) _messages.tryEmit("Update v${info.latestVersion} is available!")
+                        else _messages.tryEmit("You're on the latest version (v${info.currentVersion}).")
                     }
                 }
                 .onFailure { exc ->
                     _state.update { it.copy(isCheckingAppUpdate = false) }
-                    if (!silent) {
-                        _messages.tryEmit("Update check failed: ${exc.message}")
-                    }
+                    if (!silent) _messages.tryEmit("Update check failed: ${exc.message}")
                 }
         }
     }
@@ -287,11 +340,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         val update = _state.value.availableAppUpdate ?: return
         viewModelScope.launch {
             _state.update {
-                it.copy(
-                    isDownloadingAppUpdate = true,
-                    appUpdateProgress = 0f,
-                    appUpdateStatus = "Starting download...",
-                )
+                it.copy(isDownloadingAppUpdate = true, appUpdateProgress = 0f, appUpdateStatus = "Starting download...")
             }
             runCatching {
                 appUpdater.downloadApk(update) { progress, status ->
@@ -308,13 +357,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 installPendingApk()
             }.onFailure { exc ->
-                _state.update {
-                    it.copy(
-                        isDownloadingAppUpdate = false,
-                        appUpdateProgress = 0f,
-                        appUpdateStatus = "",
-                    )
-                }
+                _state.update { it.copy(isDownloadingAppUpdate = false, appUpdateProgress = 0f, appUpdateStatus = "") }
                 _messages.tryEmit("App update failed: ${exc.message}")
             }
         }
@@ -328,7 +371,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         if (!appUpdater.canInstallUnknownApps()) {
-            _messages.tryEmit("Allow 'Install unknown apps' for TubeForge Studio, then tap Install APK.")
+            _messages.tryEmit("Allow 'Install unknown apps', then tap Install APK.")
             runCatching { appUpdater.openUnknownAppsSettings() }
                 .onFailure { exc -> _messages.tryEmit("Open Settings manually: ${exc.message}") }
             return
@@ -340,13 +383,20 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     fun clearTemporaryCache() {
         viewModelScope.launch {
             store.clearTempDirs()
-            _state.update { it.copy(storageUsageBytes = store.totalStorageBytes()) }
+            val disk = store.deviceStorageBytes()
+            _state.update {
+                it.copy(
+                    storageUsageBytes = store.totalStorageBytes(),
+                    deviceFreeBytes = disk.first,
+                    deviceTotalBytes = disk.second,
+                )
+            }
             _messages.tryEmit("Temporary files cleared")
         }
     }
 
     fun selectTab(tab: AppTab) {
-        _state.update { it.copy(activeTab = tab) }
+        _state.update { it.copy(activeTab = tab, showStatusSaver = false) }
     }
 
     fun updateUrlInput(value: String) {
@@ -358,6 +408,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update {
             it.copy(
                 activeTab = AppTab.DOWNLOAD,
+                showStatusSaver = false,
                 urlInput = urlMatch,
                 inspectedInfo = null,
             )
@@ -370,21 +421,27 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun refreshLibraryAndJobs() {
+        val disk = store.deviceStorageBytes()
         _state.update {
             it.copy(
                 jobs = store.listJobs(),
                 files = store.listFiles(),
                 storageUsageBytes = store.totalStorageBytes(),
+                deviceFreeBytes = disk.first,
+                deviceTotalBytes = disk.second,
             )
         }
     }
 
-    fun inspectCurrentUrl() {
+    fun inspectCurrentUrl(jumpToDownloader: Boolean = false) {
         val st = _state.value
         val target = st.urlInput.trim()
         if (target.isEmpty()) {
             _messages.tryEmit("Paste a YouTube, Instagram, or Facebook link first.")
             return
+        }
+        if (jumpToDownloader) {
+            _state.update { it.copy(activeTab = AppTab.DOWNLOAD, showStatusSaver = false) }
         }
         viewModelScope.launch {
             _state.update { it.copy(isInspecting = true) }
@@ -405,10 +462,10 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                         isMeta && (info.mediaType == "image" || info.mediaType == "carousel") -> "original"
                         st.downloadMode == "audio" -> "mp3"
                         isMeta -> "original"
-                        else -> st.downloadFormat
+                        else -> st.defaultFormat
                     }
                     val defaultQuality = when {
-                        info.qualityChoices.contains(st.downloadQuality) -> st.downloadQuality
+                        info.qualityChoices.contains(st.defaultQuality) -> st.defaultQuality
                         info.qualityChoices.contains("1080") -> "1080"
                         else -> info.qualityChoices.firstOrNull() ?: "best"
                     }
@@ -436,7 +493,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 if (st.downloadFormat == "original" || st.profiles.any { it.key == st.downloadFormat && it.kind != "audio" }) {
                     st.downloadFormat
                 } else {
-                    "mp4"
+                    st.defaultFormat
                 }
             }
             st.copy(downloadMode = mode, downloadFormat = fmt)
@@ -472,12 +529,11 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             _messages.tryEmit("Enter a YouTube, Instagram, or Facebook URL first.")
             return
         }
-        val validated = runCatching { LocalValidators.validateMediaUrl(rawUrl) }
+        val (cleanUrl, platform) = runCatching { LocalValidators.validateMediaUrl(rawUrl) }
             .getOrElse { exc ->
                 _messages.tryEmit(exc.message ?: "Invalid URL.")
                 return
             }
-        val (cleanUrl, platform) = validated
         val req = MediaDownloadRequest(
             url = cleanUrl,
             mode = st.downloadMode,
@@ -506,8 +562,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             jobId = jobId,
             kind = jobKind,
             status = "queued",
-            title = st.inspectedInfo?.title?.takeIf { it.isNotBlank() }
-                ?: "Queued $platLabel Download",
+            title = st.inspectedInfo?.title?.takeIf { it.isNotBlank() } ?: "Queued $platLabel download",
             stageLabel = "Queued...",
             progress = 0.0,
             createdAt = now,
@@ -571,15 +626,14 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     _state.update {
                         it.copy(
                             activeTab = if (switchToConverter) AppTab.CONVERT else it.activeTab,
+                            showStatusSaver = false,
                             selectedFileId = fileId,
                             selectedProbe = probe,
                             convertFormat = fallbackFmt,
                         )
                     }
                 }
-                .onFailure { exc ->
-                    _messages.tryEmit(exc.message ?: "Could not inspect media file")
-                }
+                .onFailure { exc -> _messages.tryEmit(exc.message ?: "Could not inspect media file") }
         }
     }
 
@@ -617,7 +671,6 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             _messages.tryEmit("Source file was deleted.")
             return
         }
-
         val req = ConvertRequest(
             sourceFileId = fileId,
             targetFormat = st.convertFormat,
@@ -629,7 +682,6 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             muteAudio = st.convertMute,
             fps = st.convertFps.trim().toIntOrNull(),
         )
-
         val jobId = UUID.randomUUID().toString().replace("-", "").take(12)
         val now = Instant.now().toString()
         val job = JobRecord(
@@ -637,7 +689,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             kind = "media_conversion",
             status = "queued",
             title = "Convert ${sourceRec.filename}",
-            stageLabel = "Queued for conversion...",
+            stageLabel = "Queued...",
             progress = 0.0,
             createdAt = now,
             updatedAt = now,
@@ -669,6 +721,26 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(libraryFilter = filter) }
     }
 
+    fun setHistoryQuery(query: String) {
+        _state.update { it.copy(historyQuery = query) }
+    }
+
+    fun renameFile(fileId: String, newName: String) {
+        if (store.renameFile(fileId, newName) != null) {
+            refreshLibraryAndJobs()
+            _messages.tryEmit("File renamed")
+        }
+    }
+
+    fun openFile(file: MediaFileRecord) {
+        val (rec, path) = store.getFile(file.fileId) ?: run {
+            _messages.tryEmit("File not found on device.")
+            return
+        }
+        runCatching { DownloadHelper.openFile(getApplication(), path, rec.mimeType) }
+            .onFailure { exc -> _messages.tryEmit("Could not open file: ${exc.message}") }
+    }
+
     fun cancelJob(jobId: String) {
         engine.cancelJob(jobId)
         activeJobCoroutines.remove(jobId)?.cancel()
@@ -686,9 +758,7 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun dismissJob(jobId: String) {
-        if (store.deleteJob(jobId)) {
-            refreshLibraryAndJobs()
-        }
+        if (store.deleteJob(jobId)) refreshLibraryAndJobs()
     }
 
     fun deleteFile(fileId: String) {
@@ -697,18 +767,12 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 _state.update { it.copy(selectedFileId = null, selectedProbe = null) }
             }
             refreshLibraryAndJobs()
-            _messages.tryEmit("Deleted file from library")
+            _messages.tryEmit("Deleted file from history")
         }
     }
 
-    fun saveJobOutputToDevice(job: JobRecord) {
-        val fileId = job.outputFileId ?: return
-        saveStoredFileById(fileId)
-    }
-
-    fun saveFileToDevice(file: MediaFileRecord) {
-        saveStoredFileById(file.fileId)
-    }
+    fun saveJobOutputToDevice(job: JobRecord) { job.outputFileId?.let(::saveStoredFileById) }
+    fun saveFileToDevice(file: MediaFileRecord) { saveStoredFileById(file.fileId) }
 
     private fun saveStoredFileById(fileId: String) {
         val (rec, file) = store.getFile(fileId) ?: run {
@@ -718,33 +782,21 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             runCatching {
                 DownloadHelper.saveLocalFileToDownloads(getApplication(), file, rec.filename, rec.mimeType)
-            }.onSuccess { location ->
-                _messages.tryEmit("Saved to $location")
-            }.onFailure { exc ->
-                _messages.tryEmit("Save failed: ${exc.message}")
-            }
+            }.onSuccess { loc -> _messages.tryEmit("Saved to $loc") }
+                .onFailure { exc -> _messages.tryEmit("Save failed: ${exc.message}") }
         }
     }
 
-    fun shareJobOutput(job: JobRecord) {
-        val fileId = job.outputFileId ?: return
-        shareStoredFileById(fileId)
-    }
-
-    fun shareFile(file: MediaFileRecord) {
-        shareStoredFileById(file.fileId)
-    }
+    fun shareJobOutput(job: JobRecord) { job.outputFileId?.let(::shareStoredFileById) }
+    fun shareFile(file: MediaFileRecord) { shareStoredFileById(file.fileId) }
 
     private fun shareStoredFileById(fileId: String) {
         val (rec, file) = store.getFile(fileId) ?: run {
             _messages.tryEmit("File not found on device.")
             return
         }
-        runCatching {
-            DownloadHelper.shareFile(getApplication(), file, rec.mimeType)
-        }.onFailure { exc ->
-            _messages.tryEmit("Share failed: ${exc.message}")
-        }
+        runCatching { DownloadHelper.shareFile(getApplication(), file, rec.mimeType) }
+            .onFailure { exc -> _messages.tryEmit("Share failed: ${exc.message}") }
     }
 
     private fun upsertJobInUi(job: JobRecord) {

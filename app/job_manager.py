@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import mimetypes
+import shutil
 import subprocess
 import threading
 import time
@@ -257,6 +258,39 @@ class JobManager:
             self._save_state()
         path.unlink(missing_ok=True)
         return True
+
+    def rename_file(self, file_id: str, new_name: str) -> MediaFileRecord | None:
+        with self._lock:
+            entry = self._files.get(file_id)
+            if not entry:
+                return None
+            ext = Path(entry.record.filename).suffix.lower() or (f".{entry.record.ext}" if entry.record.ext else "")
+            raw_stem = Path(new_name).stem if ext and new_name.lower().endswith(ext) else new_name
+            safe_stem = sanitize_filename(raw_stem, fallback="media")
+            new_display = f"{safe_stem}{ext}"
+            updated_probe = entry.record.probe.model_copy(update={"filename": new_display}) if entry.record.probe else None
+            entry.record = entry.record.model_copy(update={"filename": new_display, "probe": updated_probe})
+            self._save_state()
+            return entry.record
+
+    def get_storage_info(self) -> dict:
+        with self._lock:
+            workspace_bytes = 0
+            count = 0
+            for entry in self._files.values():
+                p = entry.resolve_path()
+                if p.is_file():
+                    workspace_bytes += p.stat().st_size
+                    count += 1
+        data_dir = get_data_dir()
+        usage = shutil.disk_usage(data_dir)
+        return {
+            "workspace_bytes": workspace_bytes,
+            "disk_total_bytes": int(usage.total),
+            "disk_free_bytes": int(usage.free),
+            "file_count": count,
+            "data_dir": str(data_dir),
+        }
 
     def list_jobs(self) -> list[JobRecord]:
         with self._lock:

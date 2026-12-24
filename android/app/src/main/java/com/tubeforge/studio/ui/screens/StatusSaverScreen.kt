@@ -64,13 +64,8 @@ import com.tubeforge.studio.data.WhatsAppStatusItem
 import com.tubeforge.studio.data.formatBytes
 import com.tubeforge.studio.ui.TubeForgeUiState
 import com.tubeforge.studio.ui.components.StatusPill
-import com.tubeforge.studio.ui.components.bounceClick
-import com.tubeforge.studio.ui.theme.StudioAccent
-import com.tubeforge.studio.ui.theme.StudioBorder
-import com.tubeforge.studio.ui.theme.StudioCard
-import com.tubeforge.studio.ui.theme.StudioInput
-import com.tubeforge.studio.ui.theme.StudioMuted
-import com.tubeforge.studio.ui.theme.StudioWhatsApp
+import com.tubeforge.studio.ui.components.StudioSurface
+import com.tubeforge.studio.ui.theme.LocalStudioColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,6 +81,7 @@ fun StatusSaverScreen(
     onShareStatus: (WhatsAppStatusItem) -> Unit,
     onConvertStatus: (WhatsAppStatusItem) -> Unit,
 ) {
+    val c = LocalStudioColors.current
     val folderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -112,12 +108,8 @@ fun StatusSaverScreen(
         item { Spacer(Modifier.height(4.dp)) }
 
         item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = StudioCard),
-                border = BorderStroke(1.dp, StudioWhatsApp.copy(alpha = 0.42f)),
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StudioSurface {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -132,13 +124,12 @@ fun StatusSaverScreen(
                             Text(
                                 "View, save, share, or convert viewed photos & videos from your phone's .Statuses folder.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = StudioMuted,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
                         StatusPill(
                             text = if (state.waIsBusiness) "WA Biz" else "WhatsApp",
-                            tint = StudioWhatsApp,
+                            tint = c.whatsapp,
                         )
                     }
 
@@ -158,21 +149,21 @@ fun StatusSaverScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { folderLauncher.launch(buildFolderPickerIntent(state.waIsBusiness)) },
-                            shape = RoundedCornerShape(999.dp),
+                            shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = StudioWhatsApp,
+                                containerColor = c.whatsapp,
                                 contentColor = Color(0xFF042014),
                             ),
                             modifier = Modifier.weight(1f).height(46.dp),
                         ) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(if (state.waHasPermission) "Change Folder" else "Grant Access")
+                            Text(if (state.waHasPermission) "Change folder" else "Grant access")
                         }
                         OutlinedButton(
                             onClick = onRefresh,
                             enabled = !state.isLoadingWaStatuses,
-                            shape = RoundedCornerShape(999.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.height(46.dp),
                         ) {
                             if (state.isLoadingWaStatuses) {
@@ -185,9 +176,8 @@ fun StatusSaverScreen(
 
                     if (!state.waHasPermission) {
                         Text(
-                            "Tip: View a status inside WhatsApp first, then tap Grant Access and select Android/media/com.whatsapp/WhatsApp/Media/.Statuses.",
+                            "View a status in WhatsApp first, then tap Grant access and select Android/media/com.whatsapp/WhatsApp/Media/.Statuses.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = StudioMuted,
                         )
                     }
                 }
@@ -214,15 +204,10 @@ fun StatusSaverScreen(
 
         if (state.waHasPermission && rows.isEmpty() && !state.isLoadingWaStatuses) {
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = StudioInput),
-                    border = BorderStroke(1.dp, StudioBorder),
-                ) {
+                StudioSurface {
                     Text(
-                        "No statuses found here yet. Open WhatsApp and view a photo or video status, then tap Refresh.",
+                        "No statuses found yet. Open WhatsApp, view a status, then tap Refresh.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = StudioMuted,
                         modifier = Modifier.padding(16.dp),
                     )
                 }
@@ -250,7 +235,7 @@ fun StatusSaverScreen(
             }
         }
 
-        item { Spacer(Modifier.height(112.dp)) }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
@@ -263,6 +248,7 @@ private fun StatusGridCard(
     onConvert: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val c = LocalStudioColors.current
     var videoThumb by remember(item.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.id) {
         if (item.isVideo) {
@@ -271,17 +257,17 @@ private fun StatusGridCard(
     }
 
     Card(
-        modifier = modifier.bounceClick { onSave() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = StudioInput),
-        border = BorderStroke(1.dp, StudioBorder),
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = c.surface),
+        border = BorderStroke(1.dp, c.border),
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.85f)
-                    .background(Color(0xFF070B18)),
+                    .background(c.chrome),
                 contentAlignment = Alignment.Center,
             ) {
                 if (item.isVideo) {
@@ -295,9 +281,9 @@ private fun StatusGridCard(
                     }
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color(0xBB050713)),
+                            .background(Color(0xBB0C0C0F)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -318,14 +304,14 @@ private fun StatusGridCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xCC050713))
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xCC0C0C0F))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        if (item.isVideo) "VIDEO" else "PHOTO",
+                        if (item.isVideo) "Video" else "Photo",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (item.isVideo) StudioAccent else StudioWhatsApp,
+                        color = if (item.isVideo) c.accent else c.whatsapp,
                     )
                 }
             }
@@ -337,25 +323,21 @@ private fun StatusGridCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    formatBytes(item.sizeBytes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StudioMuted,
-                )
+                Text(formatBytes(item.sizeBytes), style = MaterialTheme.typography.labelSmall, color = c.muted)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onSave, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Download, contentDescription = "Save status", tint = StudioWhatsApp)
+                        Icon(Icons.Rounded.Download, contentDescription = "Save status", tint = c.whatsapp)
                     }
                     IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share status", tint = StudioAccent)
+                        Icon(Icons.Rounded.Share, contentDescription = "Share status", tint = c.textSecondary)
                     }
                     if (item.isVideo) {
                         IconButton(onClick = onConvert, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.Transform, contentDescription = "Convert status", tint = Color(0xFFC084FC))
+                            Icon(Icons.Rounded.Transform, contentDescription = "Convert status", tint = c.indigo)
                         }
                     }
                 }

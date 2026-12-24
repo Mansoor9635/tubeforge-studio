@@ -35,6 +35,8 @@ from app.models import (
     MediaInspectRequest,
     MediaProbeInfo,
     ProfileDescriptor,
+    RenameFileRequest,
+    StorageInfo,
     UpdateCheckResponse,
     UpdateInstallStatus,
     YouTubeDownloadRequest,
@@ -333,6 +335,17 @@ def create_app() -> FastAPI:
         if not deleted:
             raise HTTPException(status_code=404, detail="Media file not found.")
         return {"deleted": True, "file_id": file_id}
+
+    @application.patch("/api/media/files/{file_id}", response_model=MediaFileRecord)
+    async def rename_media_file(file_id: str, payload: RenameFileRequest, request: Request):
+        updated = _manager(request).rename_file(file_id, payload.filename)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Media file not found.")
+        return updated
+
+    @application.get("/api/storage", response_model=StorageInfo)
+    async def storage_info(request: Request):
+        return _manager(request).get_storage_info()
 
     @application.post("/api/media/convert", response_model=JobRecord, status_code=202)
     async def convert_media(payload: ConvertRequest, request: Request):

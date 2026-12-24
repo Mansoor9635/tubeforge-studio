@@ -1,573 +1,625 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TubeForge Studio — Futuristic Media Downloader &amp; Converter</title>
-  <meta name="description" content="Download YouTube videos/audio, public Instagram posts/reels/carousels, and public Facebook videos/reels/posts/stories, save WhatsApp statuses on Android, and convert across 13 formats.">
-  <meta name="theme-color" content="#050713">
-  <meta name="mobile-web-app-capable" content="yes">
+  <title>TubeForge Studio</title>
+  <meta name="description" content="Modern desktop &amp; mobile media downloader and converter for YouTube, Instagram, and Facebook.">
+  <meta name="theme-color" content="#111114">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <div class="aurora-bg" aria-hidden="true">
-    <div class="aurora-orb aurora-orb--cyan"></div>
-    <div class="aurora-orb aurora-orb--violet"></div>
-    <div class="aurora-orb aurora-orb--magenta"></div>
-    <div class="aurora-grid"></div>
+  <a class="skip-link" href="#main-workspace">Skip to main content</a>
+
+  <div class="app-shell">
+    <!-- Persistent Desktop Left Sidebar -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <span class="brand-glyph" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+            <rect width="28" height="28" rx="7" fill="#FF5A36"/>
+            <path d="M11 8.6L20 14L11 19.4V8.6Z" fill="#FFFFFF"/>
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <span class="brand-name">TubeForge</span>
+          <span class="brand-tag">Studio</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" role="tablist" aria-label="Workspace sections">
+        <button id="nav-home" class="nav-item is-active" type="button" role="tab" aria-selected="true" aria-controls="view-home" data-view="home">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 001 1h4.5v-6h3v6H18a1 1 0 001-1V9.5"/>
+          </svg>
+          <span>Home</span>
+        </button>
+
+        <button id="nav-downloader" class="nav-item" type="button" role="tab" aria-selected="false" aria-controls="view-downloader" data-view="downloader" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+          </svg>
+          <span>Downloader</span>
+        </button>
+
+        <button id="nav-converter" class="nav-item" type="button" role="tab" aria-selected="false" aria-controls="view-converter" data-view="converter" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h13l-3-3M20 17H7l3 3"/><path d="M17 7l-3 3M7 17l3-3"/>
+          </svg>
+          <span>Converter</span>
+        </button>
+
+        <button id="nav-queue" class="nav-item" type="button" role="tab" aria-selected="false" aria-controls="view-queue" data-view="queue" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="15" r="3"/>
+          </svg>
+          <span>Download Queue</span>
+          <span id="sidebar-queue-badge" class="nav-badge is-hidden">0</span>
+        </button>
+
+        <button id="nav-history" class="nav-item" type="button" role="tab" aria-selected="false" aria-controls="view-history" data-view="history" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>
+          </svg>
+          <span>History</span>
+          <span id="sidebar-history-count" class="nav-count">0</span>
+        </button>
+
+        <button id="nav-settings" class="nav-item" type="button" role="tab" aria-selected="false" aria-controls="view-settings" data-view="settings" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+          </svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="storage-mini" aria-label="Workspace storage">
+          <div class="storage-mini-row">
+            <span>Storage</span>
+            <span id="sidebar-storage-used" class="tabular">--</span>
+          </div>
+          <div class="meter-track">
+            <div id="sidebar-storage-fill" class="meter-fill" style="width: 4%"></div>
+          </div>
+          <span id="sidebar-storage-free" class="storage-mini-sub">Checking disk...</span>
+        </div>
+
+        <button id="btn-theme-toggle" class="theme-switch" type="button" aria-label="Toggle dark and light theme">
+          <svg id="theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+          </svg>
+          <span id="theme-toggle-label">Light mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Right Column -->
+    <div class="workspace-col">
+      <header class="topbar">
+        <div class="topbar-title-wrap">
+          <h1 id="topbar-title" class="topbar-title">Home</h1>
+          <span id="topbar-subtitle" class="topbar-subtitle">Paste any supported link to grab video, audio, or posts.</span>
+        </div>
+        <div class="topbar-actions">
+          <span id="status-ytdlp" class="engine-dot" title="yt-dlp extraction engine">yt-dlp</span>
+          <span id="status-ffmpeg" class="engine-dot" title="FFmpeg conversion engine">FFmpeg</span>
+          <button id="btn-header-update" class="btn btn--quiet btn--sm" type="button">v2.0.0</button>
+        </div>
+      </header>
+
+      <main id="main-workspace" class="workspace-main">
+        <!-- Update Banner -->
+        <section id="update-banner" class="update-bar is-hidden" aria-live="polite">
+          <div class="update-bar-copy">
+            <strong id="update-banner-title">Update available</strong>
+            <span id="update-banner-meta" class="muted-sm"></span>
+          </div>
+          <div class="update-bar-actions">
+            <button id="btn-install-update" class="btn btn--primary btn--sm is-hidden" type="button">Update &amp; restart</button>
+            <a id="link-download-update" class="btn btn--secondary btn--sm is-hidden" href="#" target="_blank" rel="noopener noreferrer">Open release</a>
+            <button id="btn-dismiss-update" class="btn btn--quiet btn--sm" type="button">Later</button>
+          </div>
+          <div id="update-progress-wrap" class="update-progress is-hidden">
+            <div class="progress-meta">
+              <span id="update-progress-label">Downloading update...</span>
+              <span id="update-progress-pct" class="tabular">0%</span>
+            </div>
+            <div class="progress-track"><div id="update-progress-fill" class="progress-fill" style="width: 0%"></div></div>
+          </div>
+        </section>
+
+        <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+        <!-- VIEW 1: HOME -->
+        <section id="view-home" class="view-panel is-active" role="tabpanel" aria-labelledby="nav-home">
+          <div class="hero-input-section">
+            <div class="hero-heading-row">
+              <div>
+                <h2 class="section-display">What do you want to save today?</h2>
+                <p class="muted">YouTube videos &amp; Shorts, public Instagram posts &amp; reels, or public Facebook videos &amp; stories.</p>
+              </div>
+              <span id="home-platform-chip" class="platform-chip is-hidden"></span>
+            </div>
+
+            <form id="home-url-form" class="url-bar" novalidate>
+              <svg class="url-bar-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/>
+              </svg>
+              <label for="home-url-input" class="sr-only">Media URL</label>
+              <input id="home-url-input" type="url" inputmode="url" autocomplete="off" placeholder="Paste a YouTube, Instagram, or Facebook link  (Ctrl+L)">
+              <button id="home-btn-clear" class="icon-btn is-hidden" type="button" title="Clear link" aria-label="Clear URL">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+              <button id="home-btn-paste" class="btn btn--quiet btn--sm" type="button">Paste</button>
+              <button id="home-btn-inspect" class="btn btn--primary" type="submit">Inspect &amp; download</button>
+            </form>
+
+            <div class="platform-row" aria-label="Supported platforms">
+              <button class="platform-tile" type="button" data-quick-platform="youtube">
+                <span class="plat-dot plat-dot--yt" aria-hidden="true"></span>
+                <span><strong>YouTube</strong><small>4K, Shorts &amp; Music</small></span>
+              </button>
+              <button class="platform-tile" type="button" data-quick-platform="instagram">
+                <span class="plat-dot plat-dot--ig" aria-hidden="true"></span>
+                <span><strong>Instagram</strong><small>Posts, Reels &amp; Carousels</small></span>
+              </button>
+              <button class="platform-tile" type="button" data-quick-platform="facebook">
+                <span class="plat-dot plat-dot--fb" aria-hidden="true"></span>
+                <span><strong>Facebook</strong><small>Videos, Reels &amp; Public Stories</small></span>
+              </button>
+              <button class="platform-tile" type="button" data-quick-platform="converter">
+                <span class="plat-dot plat-dot--indigo" aria-hidden="true"></span>
+                <span><strong>Convert File</strong><small>MP4, MP3, GIF &amp; 13 formats</small></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="home-split">
+            <div class="surface-block">
+              <div class="block-header">
+                <h3>Recent downloads</h3>
+                <button class="text-link" type="button" data-jump-view="history">View all</button>
+              </div>
+              <div id="home-recent-list" class="row-list"></div>
+            </div>
+
+            <div class="home-side-col">
+              <div class="surface-block">
+                <div class="block-header">
+                  <h3>Active queue</h3>
+                  <button class="text-link" type="button" data-jump-view="queue">Open queue</button>
+                </div>
+                <div id="home-queue-list" class="row-list"></div>
+              </div>
+
+              <div class="surface-block storage-panel">
+                <div class="block-header">
+                  <h3>Workspace storage</h3>
+                  <span id="home-storage-files" class="muted-sm tabular">0 files</span>
+                </div>
+                <div class="storage-value-row">
+                  <strong id="home-storage-used" class="tabular">0 B</strong>
+                  <span id="home-storage-free" class="muted-sm tabular">-- free</span>
+                </div>
+                <div class="meter-track meter-track--lg">
+                  <div id="home-storage-fill" class="meter-fill" style="width: 3%"></div>
+                </div>
+                <p class="muted-sm">Quickly convert local videos, extract audio, or trim clips inside Converter.</p>
+                <div class="inline-actions">
+                  <button class="btn btn--secondary btn--sm" type="button" data-jump-view="converter">Open Converter</button>
+                  <button class="btn btn--quiet btn--sm" type="button" data-jump-view="settings">WhatsApp Status note</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: DOWNLOADER -->
+        <section id="view-downloader" class="view-panel" role="tabpanel" aria-labelledby="nav-downloader" hidden>
+          <form id="yt-inspect-form" class="url-bar url-bar--compact" novalidate>
+            <svg class="url-bar-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/>
+              <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/>
+            </svg>
+            <label for="yt-url-input" class="sr-only">YouTube, Instagram, or Facebook URL</label>
+            <input id="yt-url-input" name="url" type="url" inputmode="url" autocomplete="off" placeholder="Paste YouTube, Instagram, or Facebook URL..." required>
+            <button id="btn-clear-url" class="icon-btn is-hidden" type="button" title="Clear link" aria-label="Clear URL">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+            <button id="btn-paste-url" class="btn btn--quiet btn--sm" type="button">Paste</button>
+            <button id="btn-inspect-url" class="btn btn--secondary btn--sm" type="submit">Inspect link</button>
+          </form>
+
+          <div class="downloader-split">
+            <!-- Left: Media Preview & Info -->
+            <div class="surface-block preview-column">
+              <div class="block-header">
+                <h3>Media preview</h3>
+                <span id="detected-platform-badge" class="platform-chip is-hidden"></span>
+              </div>
+
+              <div id="yt-empty-preview" class="empty-preview">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9l5 3-5 3V9z"/>
+                </svg>
+                <strong>Ready to inspect</strong>
+                <p class="muted-sm">Paste a public YouTube, Instagram, or Facebook link above to preview thumbnail, creator, duration, and available resolutions.</p>
+              </div>
+
+              <div id="yt-loading-skeleton" class="skeleton-preview is-hidden" aria-hidden="true">
+                <div class="skel skel-thumb"></div>
+                <div class="skel skel-line"></div>
+                <div class="skel skel-line skel-short"></div>
+              </div>
+
+              <div id="yt-preview-card" class="media-preview is-hidden" aria-live="polite">
+                <div class="preview-thumb-wrap">
+                  <img id="yt-thumb" src="" alt="Media thumbnail preview">
+                  <span id="yt-duration-badge" class="thumb-badge tabular">0:00</span>
+                </div>
+                <h4 id="yt-title" class="media-title"></h4>
+                <div class="meta-strip">
+                  <span id="yt-platform-pill" class="meta-tag is-hidden"></span>
+                  <span id="yt-uploader" class="meta-tag"></span>
+                  <span id="yt-views" class="meta-tag tabular"></span>
+                  <span id="yt-max-res" class="meta-tag meta-tag--accent"></span>
+                </div>
+                <p id="yt-description" class="media-desc"></p>
+              </div>
+            </div>
+
+            <!-- Right: Output Configuration -->
+            <form id="yt-download-form" class="surface-block config-column">
+              <div class="block-header">
+                <h3>Download options</h3>
+                <div class="segmented" role="radiogroup" aria-label="Download mode">
+                  <label class="seg-opt"><input type="radio" name="yt-mode" value="video" checked><span>Video / Post</span></label>
+                  <label class="seg-opt"><input type="radio" name="yt-mode" value="audio"><span>Audio only</span></label>
+                </div>
+              </div>
+
+              <div id="yt-quality-group" class="field-group">
+                <span class="field-label">Resolution</span>
+                <div id="yt-quality-chips" class="choice-chips" role="group" aria-label="Video resolution"></div>
+                <select id="yt-quality" name="quality" class="sr-only" aria-hidden="true" tabindex="-1">
+                  <option value="best">Best</option>
+                  <option value="2160">2160p</option>
+                  <option value="1440">1440p</option>
+                  <option value="1080" selected>1080p</option>
+                  <option value="720">720p</option>
+                  <option value="480">480p</option>
+                  <option value="360">360p</option>
+                </select>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="yt-format">Format</label>
+                  <select id="yt-format" name="target_format">
+                    <option value="mp4" selected>MP4 (H.264 / AAC)</option>
+                  </select>
+                </div>
+                <div class="field" id="yt-preset-group">
+                  <label for="yt-preset">Quality</label>
+                  <select id="yt-preset" name="quality_preset">
+                    <option value="high">High quality</option>
+                    <option value="balanced" selected>Balanced</option>
+                    <option value="compact">Compact</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field" id="yt-bitrate-group">
+                  <label for="yt-bitrate">Audio bitrate</label>
+                  <select id="yt-bitrate" name="audio_bitrate">
+                    <option value="320k">320 kbps</option>
+                    <option value="256k">256 kbps</option>
+                    <option value="192k" selected>192 kbps</option>
+                    <option value="128k">128 kbps</option>
+                    <option value="96k">96 kbps</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="yt-start">Trim start</label>
+                  <input id="yt-start" name="start_time" type="text" placeholder="00:30">
+                </div>
+                <div class="field">
+                  <label for="yt-end">Trim end</label>
+                  <input id="yt-end" name="end_time" type="text" placeholder="02:15">
+                </div>
+              </div>
+
+              <label id="yt-compat-row" class="check-row">
+                <input id="yt-compat-reencode" type="checkbox">
+                <span>Transcode to universal H.264 / AAC (slower than direct remux)</span>
+              </label>
+
+              <div class="dest-hint">
+                <span>Destination:</span>
+                <code id="dl-dest-path">Local workspace library</code>
+              </div>
+
+              <button id="btn-start-yt" class="btn btn--primary btn--full btn--lg" type="submit">
+                Start download
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <!-- VIEW 3: CONVERTER -->
+        <section id="view-converter" class="view-panel" role="tabpanel" aria-labelledby="nav-converter" hidden>
+          <div class="converter-split">
+            <div class="surface-block">
+              <div class="block-header">
+                <h3>Source media</h3>
+                <span class="muted-sm">Up to 2 GB</span>
+              </div>
+
+              <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Import media file by clicking or dragging and dropping">
+                <input id="file-upload-input" class="sr-only" type="file" accept=".mp4,.mkv,.webm,.mov,.avi,.flv,.m4v,.wmv,.ts,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+                </svg>
+                <strong>Drop a video or audio file here</strong>
+                <span class="muted-sm">or click to browse — MP4, MKV, WebM, MOV, AVI, MP3, WAV, FLAC, M4A, OGG, Opus</span>
+              </div>
+
+              <div id="upload-progress-wrap" class="update-progress is-hidden" aria-live="polite">
+                <div class="progress-meta">
+                  <span id="upload-progress-label">Uploading...</span>
+                  <span id="upload-progress-pct" class="tabular">0%</span>
+                </div>
+                <div class="progress-track"><div id="upload-progress-fill" class="progress-fill" style="width: 0%"></div></div>
+              </div>
+
+              <div class="field mt-sm">
+                <label for="conv-source-select">Or choose from library</label>
+                <select id="conv-source-select">
+                  <option value="">Select a media file...</option>
+                </select>
+              </div>
+
+              <div id="source-probe-card" class="probe-panel is-hidden" aria-live="polite">
+                <div class="probe-head">
+                  <strong id="probe-filename"></strong>
+                  <span id="probe-size" class="meta-tag tabular"></span>
+                </div>
+                <dl class="probe-specs">
+                  <div><dt>Duration</dt><dd id="probe-duration" class="tabular">-</dd></div>
+                  <div><dt>Video</dt><dd id="probe-video">-</dd></div>
+                  <div><dt>Audio</dt><dd id="probe-audio">-</dd></div>
+                  <div><dt>Bitrate</dt><dd id="probe-bitrate" class="tabular">-</dd></div>
+                </dl>
+                <p id="probe-notice" class="probe-warn is-hidden"></p>
+              </div>
+            </div>
+
+            <form id="convert-form" class="surface-block config-column">
+              <div class="block-header">
+                <h3>Output settings</h3>
+                <span class="muted-sm">13 studio profiles</span>
+              </div>
+
+              <div class="field">
+                <label for="conv-format">Output format</label>
+                <select id="conv-format" name="target_format"></select>
+                <p id="conv-format-desc" class="field-hint"></p>
+              </div>
+
+              <div class="field-row">
+                <div class="field" id="conv-resolution-group">
+                  <label for="conv-resolution">Resolution</label>
+                  <select id="conv-resolution" name="resolution">
+                    <option value="original" selected>Keep original</option>
+                    <option value="2160">2160p (4K)</option>
+                    <option value="1440">1440p (2K)</option>
+                    <option value="1080">1080p (Full HD)</option>
+                    <option value="720">720p (HD)</option>
+                    <option value="480">480p (SD)</option>
+                    <option value="360">360p</option>
+                  </select>
+                </div>
+                <div class="field" id="conv-preset-group">
+                  <label for="conv-preset">Quality</label>
+                  <select id="conv-preset" name="quality_preset">
+                    <option value="high">High quality</option>
+                    <option value="balanced" selected>Balanced</option>
+                    <option value="compact">Compact</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field" id="conv-bitrate-group">
+                  <label for="conv-bitrate">Audio bitrate</label>
+                  <select id="conv-bitrate" name="audio_bitrate">
+                    <option value="320k">320 kbps</option>
+                    <option value="256k">256 kbps</option>
+                    <option value="192k" selected>192 kbps</option>
+                    <option value="128k">128 kbps</option>
+                    <option value="96k">96 kbps</option>
+                  </select>
+                </div>
+                <div class="field" id="conv-fps-group">
+                  <label for="conv-fps">Frame rate</label>
+                  <select id="conv-fps" name="fps">
+                    <option value="">Keep original</option>
+                    <option value="60">60 fps</option>
+                    <option value="30">30 fps</option>
+                    <option value="24">24 fps</option>
+                    <option value="15">15 fps (GIF)</option>
+                    <option value="10">10 fps (Light GIF)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="conv-start">Trim start</label>
+                  <input id="conv-start" name="start_time" type="text" placeholder="00:05">
+                </div>
+                <div class="field">
+                  <label for="conv-end">Trim end</label>
+                  <input id="conv-end" name="end_time" type="text" placeholder="00:25">
+                </div>
+              </div>
+
+              <label id="conv-mute-row" class="check-row">
+                <input id="conv-mute" type="checkbox">
+                <span>Strip audio track (output silent video)</span>
+              </label>
+
+              <button id="btn-start-convert" class="btn btn--primary btn--full btn--lg" type="submit" disabled>
+                Convert media
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <!-- VIEW 4: DOWNLOAD QUEUE -->
+        <section id="view-queue" class="view-panel" role="tabpanel" aria-labelledby="nav-queue" hidden>
+          <div class="surface-block">
+            <div class="block-header block-header--wrap">
+              <div>
+                <h3>Download &amp; conversion queue</h3>
+                <p class="muted-sm">Live transfer speed, ETA, size changes, and job controls.</p>
+              </div>
+              <div class="seg-tabs" role="group" aria-label="Filter queue">
+                <button class="seg-tab is-active" type="button" data-queue-filter="all">All</button>
+                <button class="seg-tab" type="button" data-queue-filter="active">Active</button>
+                <button class="seg-tab" type="button" data-queue-filter="completed">Completed</button>
+                <button class="seg-tab" type="button" data-queue-filter="failed">Failed</button>
+              </div>
+            </div>
+            <div id="all-jobs-list" class="queue-list"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: HISTORY -->
+        <section id="view-history" class="view-panel" role="tabpanel" aria-labelledby="nav-history" hidden>
+          <div class="surface-block">
+            <div class="toolbar-row">
+              <div class="search-wrap">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>
+                </svg>
+                <label for="history-search" class="sr-only">Search library</label>
+                <input id="history-search" type="search" placeholder="Search files by name or format...">
+              </div>
+              <div class="seg-tabs" role="group" aria-label="Filter library files">
+                <button class="seg-tab is-active" type="button" data-filter="all">All</button>
+                <button class="seg-tab" type="button" data-filter="download">Downloads</button>
+                <button class="seg-tab" type="button" data-filter="converted">Converted</button>
+                <button class="seg-tab" type="button" data-filter="upload">Uploads</button>
+              </div>
+            </div>
+            <div id="library-files-list" class="library-list"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: SETTINGS -->
+        <section id="view-settings" class="view-panel" role="tabpanel" aria-labelledby="nav-settings" hidden>
+          <div class="settings-stack">
+            <div class="surface-block">
+              <div class="setting-row">
+                <div>
+                  <strong>Appearance</strong>
+                  <p class="muted-sm">Choose between the primary warm-dark studio theme and the crafted light theme.</p>
+                </div>
+                <div class="seg-tabs" role="group" aria-label="Theme">
+                  <button class="seg-tab" type="button" data-theme-choice="dark">Dark</button>
+                  <button class="seg-tab" type="button" data-theme-choice="light">Light</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Default download quality</strong>
+                  <p class="muted-sm">Pre-selected resolution when opening Downloader.</p>
+                </div>
+                <select id="pref-default-quality" class="compact-select">
+                  <option value="best">Best available</option>
+                  <option value="2160">2160p (4K)</option>
+                  <option value="1440">1440p (2K)</option>
+                  <option value="1080">1080p (Full HD)</option>
+                  <option value="720">720p (HD)</option>
+                  <option value="480">480p (SD)</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Default output format</strong>
+                  <p class="muted-sm">Pre-selected container for new YouTube downloads.</p>
+                </div>
+                <select id="pref-default-format" class="compact-select">
+                  <option value="mp4">MP4 (H.264 / AAC)</option>
+                  <option value="mkv">MKV</option>
+                  <option value="webm">WebM</option>
+                  <option value="mp3">MP3 Audio</option>
+                  <option value="m4a">M4A Audio</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="surface-block">
+              <div class="setting-row">
+                <div>
+                  <strong>App updates</strong>
+                  <p id="settings-version-meta" class="muted-sm">Checking GitHub Releases for TubeForge Studio updates.</p>
+                </div>
+                <button id="btn-settings-check-update" class="btn btn--secondary btn--sm" type="button">Check for updates</button>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Storage &amp; data folder</strong>
+                  <p id="settings-storage-meta" class="muted-sm">Loading storage details...</p>
+                </div>
+                <span id="settings-storage-pill" class="meta-tag tabular">--</span>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>WhatsApp Status Saver</strong>
+                  <p class="muted-sm">WhatsApp Desktop does not expose a local <code>.Statuses</code> folder on Windows. Save statuses directly in the Standalone Android App, or drop any saved clip into Converter.</p>
+                </div>
+                <a class="btn btn--quiet btn--sm" href="https://github.com/Mansoor9635/tubeforge-studio/releases/latest" target="_blank" rel="noopener noreferrer">Get Android APK</a>
+              </div>
+            </div>
+
+            <div class="surface-block">
+              <h3>Keyboard shortcuts</h3>
+              <div class="shortcut-grid">
+                <div><kbd>Ctrl</kbd> + <kbd>1–6</kbd><span>Switch sidebar section</span></div>
+                <div><kbd>Ctrl</kbd> + <kbd>L</kbd><span>Focus URL input</span></div>
+                <div><kbd>Esc</kbd><span>Close dialog or clear search</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
 
-  <a class="skip-link" href="#main-content">Skip to main workspace</a>
-
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
-            <rect x="2" y="4" width="28" height="24" rx="8" fill="url(#tfGrad)"/>
-            <path d="M13 11L22.2 16L13 21V11Z" fill="#050713"/>
-            <defs>
-              <linearGradient id="tfGrad" x1="2" y1="4" x2="30" y2="28" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#22D3EE"/>
-                <stop offset="0.52" stop-color="#818CF8"/>
-                <stop offset="1" stop-color="#F472B6"/>
-              </linearGradient>
-            </defs>
-          </svg>
-        </div>
-        <div>
-          <h1 class="brand-title">TubeForge Studio</h1>
-          <p class="brand-subtitle">YouTube · Instagram · Facebook · WhatsApp · Converter</p>
-        </div>
+  <!-- Rename File Dialog -->
+  <dialog id="rename-dialog" class="studio-dialog">
+    <form id="rename-form" method="dialog" class="dialog-body">
+      <h3>Rename file</h3>
+      <p class="muted-sm">Extension is preserved automatically.</p>
+      <label for="rename-input" class="sr-only">New filename</label>
+      <input id="rename-input" type="text" required maxlength="160">
+      <div class="dialog-actions">
+        <button id="rename-cancel" class="btn btn--quiet btn--sm" type="button">Cancel</button>
+        <button class="btn btn--primary btn--sm" type="submit">Save name</button>
       </div>
-
-      <div class="engine-status" aria-label="Backend engine status">
-        <span id="status-ytdlp" class="status-pill status-pill--loading">yt-dlp: checking...</span>
-        <span id="status-ffmpeg" class="status-pill status-pill--loading">FFmpeg: checking...</span>
-        <button id="btn-check-update" class="status-pill status-pill--interactive" type="button" title="Check GitHub Releases for app updates">
-          Check Updates
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <main id="main-content" class="container main-shell">
-    <section id="update-banner" class="update-banner is-hidden" aria-live="polite">
-      <div class="update-banner-main">
-        <div>
-          <strong id="update-banner-title">Update available</strong>
-          <p id="update-banner-meta" class="update-banner-meta"></p>
-        </div>
-        <div class="update-banner-actions">
-          <button id="btn-install-update" class="btn btn--primary btn--sm is-hidden" type="button">
-            Update &amp; Restart
-          </button>
-          <a id="link-download-update" class="btn btn--secondary btn--sm is-hidden" href="#" target="_blank" rel="noopener noreferrer">
-            Open Release Page
-          </a>
-          <button id="btn-dismiss-update" class="btn btn--ghost btn--sm" type="button">
-            Later
-          </button>
-        </div>
-      </div>
-      <div id="update-progress-wrap" class="upload-progress is-hidden">
-        <div class="progress-row">
-          <span id="update-progress-label">Downloading update...</span>
-          <span id="update-progress-pct">0%</span>
-        </div>
-        <div class="progress-track">
-          <div id="update-progress-fill" class="progress-fill" style="width: 0%"></div>
-        </div>
-      </div>
-    </section>
-
-    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-
-    <!-- TAB 1: DOWNLOADER (YOUTUBE, INSTAGRAM, FACEBOOK) -->
-    <section
-      id="panel-downloader"
-      class="tab-panel is-active"
-      role="tabpanel"
-      aria-labelledby="tab-btn-downloader"
-    >
-      <div class="card card--hero">
-        <div class="card-header card-header--wrap">
-          <div>
-            <h2>Omni-Media Downloader</h2>
-            <p class="muted">Inspect &amp; download from YouTube, public Instagram posts/reels/carousels, and public Facebook videos, reels, posts &amp; stories.</p>
-          </div>
-          <span id="detected-platform-badge" class="meta-pill is-hidden"></span>
-        </div>
-
-        <div class="platform-showcase" aria-label="Supported platforms">
-          <button class="showcase-chip showcase-chip--yt" type="button" data-platform-quick="youtube">YouTube 4K / Shorts</button>
-          <button class="showcase-chip showcase-chip--ig" type="button" data-platform-quick="instagram">Instagram Reels / Posts</button>
-          <button class="showcase-chip showcase-chip--fb" type="button" data-platform-quick="facebook">Facebook Videos / Stories</button>
-          <button class="showcase-chip showcase-chip--wa" type="button" data-platform-quick="whatsapp">WhatsApp Statuses</button>
-        </div>
-
-        <form id="yt-inspect-form" class="url-form" novalidate>
-          <div class="url-input-group">
-            <label for="yt-url-input" class="sr-only">YouTube, Instagram, or Facebook URL</label>
-            <input
-              id="yt-url-input"
-              name="url"
-              type="url"
-              inputmode="url"
-              autocomplete="off"
-              placeholder="Paste YouTube, Instagram, or Facebook link..."
-              required
-            >
-            <button id="btn-paste-url" class="btn btn--ghost" type="button" title="Paste URL from clipboard">
-              Paste
-            </button>
-            <button id="btn-inspect-url" class="btn btn--secondary" type="submit">
-              Inspect Link
-            </button>
-          </div>
-          <p class="field-hint">
-            Supports YouTube (<code>watch</code>, <code>youtu.be</code>, <code>shorts</code>), public Instagram (<code>/p/</code>, <code>/reel/</code>, <code>/tv/</code>, carousels), and public Facebook (<code>fb.watch</code>, <code>/reel/</code>, <code>/videos/</code>, <code>/posts/</code>, public <code>/stories/</code>).
-          </p>
-        </form>
-
-        <div id="yt-preview-card" class="yt-preview is-hidden" aria-live="polite">
-          <div class="yt-preview-thumb-wrap">
-            <img id="yt-thumb" src="" alt="Media thumbnail preview">
-            <span id="yt-duration-badge" class="duration-badge">0:00</span>
-          </div>
-          <div class="yt-preview-meta">
-            <h3 id="yt-title" class="yt-title"></h3>
-            <div class="meta-pills">
-              <span id="yt-platform-pill" class="meta-pill meta-pill--accent is-hidden"></span>
-              <span id="yt-uploader" class="meta-pill"></span>
-              <span id="yt-views" class="meta-pill"></span>
-              <span id="yt-max-res" class="meta-pill meta-pill--accent"></span>
-            </div>
-            <p id="yt-description" class="yt-description"></p>
-          </div>
-        </div>
-      </div>
-
-      <div class="bento-stats" aria-label="Workspace overview">
-        <div class="stat-tile stat-tile--cyan">
-          <span class="stat-label">Platforms</span>
-          <strong class="stat-value">4</strong>
-          <span class="stat-sub">YT · IG · FB · WA</span>
-        </div>
-        <div class="stat-tile stat-tile--violet">
-          <span class="stat-label">Output Formats</span>
-          <strong id="stat-formats" class="stat-value">13</strong>
-          <span class="stat-sub">Video · Audio · GIF</span>
-        </div>
-        <div class="stat-tile stat-tile--magenta">
-          <span class="stat-label">Active Queue</span>
-          <strong id="stat-active-jobs" class="stat-value">0</strong>
-          <span class="stat-sub">Live jobs running</span>
-        </div>
-        <div class="stat-tile stat-tile--emerald">
-          <span class="stat-label">Library Files</span>
-          <strong id="stat-library-files" class="stat-value">0</strong>
-          <span class="stat-sub">Saved locally</span>
-        </div>
-      </div>
-
-      <form id="yt-download-form" class="card config-card">
-        <div class="config-header">
-          <h3>Output Configuration</h3>
-          <div class="segmented" role="radiogroup" aria-label="Download mode">
-            <label class="seg-option">
-              <input type="radio" name="yt-mode" value="video" checked>
-              <span>Video / Post</span>
-            </label>
-            <label class="seg-option">
-              <input type="radio" name="yt-mode" value="audio">
-              <span>Audio Only</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="form-grid">
-          <div class="form-field" id="yt-quality-group">
-            <label for="yt-quality">Max Video Resolution</label>
-            <select id="yt-quality" name="quality">
-              <option value="best">Best Available</option>
-              <option value="2160">2160p (4K UHD)</option>
-              <option value="1440">1440p (2K QHD)</option>
-              <option value="1080" selected>1080p (Full HD)</option>
-              <option value="720">720p (HD)</option>
-              <option value="480">480p (SD)</option>
-              <option value="360">360p</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="yt-format">Target Format</label>
-            <select id="yt-format" name="target_format">
-              <option value="mp4" selected>MP4 (H.264 / AAC)</option>
-            </select>
-          </div>
-
-          <div class="form-field" id="yt-preset-group">
-            <label for="yt-preset">Encoding Quality</label>
-            <select id="yt-preset" name="quality_preset">
-              <option value="high">High Quality</option>
-              <option value="balanced" selected>Balanced</option>
-              <option value="compact">Compact (Smaller)</option>
-            </select>
-          </div>
-
-          <div class="form-field" id="yt-bitrate-group">
-            <label for="yt-bitrate">Audio Bitrate</label>
-            <select id="yt-bitrate" name="audio_bitrate">
-              <option value="320k">320 kbps (Studio)</option>
-              <option value="256k">256 kbps (High)</option>
-              <option value="192k" selected>192 kbps (Standard)</option>
-              <option value="128k">128 kbps (Compact)</option>
-              <option value="96k">96 kbps (Voice)</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="yt-start">Trim Start (optional)</label>
-            <input id="yt-start" name="start_time" type="text" placeholder="e.g. 00:30 or 30">
-          </div>
-
-          <div class="form-field">
-            <label for="yt-end">Trim End (optional)</label>
-            <input id="yt-end" name="end_time" type="text" placeholder="e.g. 02:15 or 135">
-          </div>
-        </div>
-
-        <div id="yt-compat-row" class="toggle-row">
-          <label class="checkbox-label">
-            <input id="yt-compat-reencode" type="checkbox">
-            <span>Transcode to H.264 / AAC for universal device &amp; browser compatibility</span>
-          </label>
-        </div>
-
-        <div class="action-bar">
-          <button id="btn-start-yt" class="btn btn--primary btn--lg" type="submit">
-            Launch Download &amp; Convert
-          </button>
-        </div>
-      </form>
-    </section>
-
-    <!-- TAB 2: WHATSAPP STATUS SAVER -->
-    <section
-      id="panel-status"
-      class="tab-panel"
-      role="tabpanel"
-      aria-labelledby="tab-btn-status"
-      hidden
-    >
-      <div class="card card--hero wa-hero">
-        <div class="card-header">
-          <div>
-            <h2>WhatsApp Status Saver</h2>
-            <p class="muted">Save viewed WhatsApp &amp; WhatsApp Business photo and video statuses directly on your Android phone with one tap.</p>
-          </div>
-          <span class="meta-pill platform-pill--wa">On-Device Android</span>
-        </div>
-
-        <div class="wa-feature-grid">
-          <div class="wa-tile">
-            <strong>Direct <code>.Statuses</code> Access</strong>
-            <p class="muted">Uses Android's official Storage Access Framework (Scoped Storage) to read viewed WhatsApp and WhatsApp Business statuses safely.</p>
-          </div>
-          <div class="wa-tile">
-            <strong>Save, Share or Convert</strong>
-            <p class="muted">Preview photos &amp; videos with thumbnails, export to <code>Downloads/TubeForgeStudio</code>, share immediately, or convert video statuses into MP3/GIF/MP4.</p>
-          </div>
-          <div class="wa-tile">
-            <strong>Windows &amp; Web Note</strong>
-            <p class="muted">WhatsApp Desktop does not expose a local <code>.Statuses</code> folder on Windows. To save statuses directly, open the <strong>Status</strong> tab in the Standalone Android App, or drop any saved status file into our Media Converter below.</p>
-          </div>
-        </div>
-
-        <div class="action-bar action-bar--wrap">
-          <a class="btn btn--wa btn--lg" href="https://github.com/Mansoor9635/tubeforge-studio/releases/latest" target="_blank" rel="noopener noreferrer">
-            Get Android APK (Status Saver)
-          </a>
-          <button id="btn-status-to-converter" class="btn btn--secondary btn--lg" type="button">
-            Open Media Converter
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: MEDIA CONVERTER -->
-    <section
-      id="panel-converter"
-      class="tab-panel"
-      role="tabpanel"
-      aria-labelledby="tab-btn-converter"
-      hidden
-    >
-      <div class="converter-layout">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2>1. Select Source Media</h2>
-              <p class="muted">Drop a local video or audio file, or choose an asset from your studio library.</p>
-            </div>
-          </div>
-
-          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload media file by clicking or dragging and dropping">
-            <input
-              id="file-upload-input"
-              class="sr-only"
-              type="file"
-              accept=".mp4,.mkv,.webm,.mov,.avi,.flv,.m4v,.wmv,.ts,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma"
-            >
-            <div class="drop-zone-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.8">
-                <path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round"/>
-              </svg>
-            </div>
-            <p class="drop-zone-title">Drop media file here or <span class="link-accent">browse device</span></p>
-            <p class="drop-zone-sub">MP4, MKV, WebM, MOV, AVI, MP3, WAV, FLAC, M4A, OGG, Opus</p>
-          </div>
-
-          <div id="upload-progress-wrap" class="upload-progress is-hidden" aria-live="polite">
-            <div class="progress-row">
-              <span id="upload-progress-label">Uploading...</span>
-              <span id="upload-progress-pct">0%</span>
-            </div>
-            <div class="progress-track">
-              <div id="upload-progress-fill" class="progress-fill" style="width: 0%"></div>
-            </div>
-          </div>
-
-          <div class="form-field mt-md">
-            <label for="conv-source-select">Or pick from Workspace Library</label>
-            <select id="conv-source-select">
-              <option value="">-- Select an uploaded or downloaded file --</option>
-            </select>
-          </div>
-
-          <div id="source-probe-card" class="probe-card is-hidden" aria-live="polite">
-            <div class="probe-title-row">
-              <strong id="probe-filename"></strong>
-              <span id="probe-size" class="meta-pill"></span>
-            </div>
-            <dl class="probe-grid">
-              <div><dt>Duration</dt><dd id="probe-duration">-</dd></div>
-              <div><dt>Video Stream</dt><dd id="probe-video">-</dd></div>
-              <div><dt>Audio Stream</dt><dd id="probe-audio">-</dd></div>
-              <div><dt>Bitrate</dt><dd id="probe-bitrate">-</dd></div>
-            </dl>
-            <p id="probe-notice" class="probe-notice is-hidden"></p>
-          </div>
-        </div>
-
-        <form id="convert-form" class="card">
-          <div class="card-header">
-            <div>
-              <h2>2. Conversion Settings</h2>
-              <p class="muted">Transcode video containers, extract audio tracks, downscale, trim, or craft animated GIFs.</p>
-            </div>
-          </div>
-
-          <div class="form-grid">
-            <div class="form-field form-field--full">
-              <label for="conv-format">Output Format</label>
-              <select id="conv-format" name="target_format"></select>
-              <p id="conv-format-desc" class="field-hint"></p>
-            </div>
-
-            <div class="form-field" id="conv-resolution-group">
-              <label for="conv-resolution">Target Resolution</label>
-              <select id="conv-resolution" name="resolution">
-                <option value="original" selected>Keep Original</option>
-                <option value="2160">2160p (4K)</option>
-                <option value="1440">1440p (2K)</option>
-                <option value="1080">1080p (Full HD)</option>
-                <option value="720">720p (HD)</option>
-                <option value="480">480p (SD)</option>
-                <option value="360">360p</option>
-              </select>
-            </div>
-
-            <div class="form-field" id="conv-preset-group">
-              <label for="conv-preset">Quality / Compression</label>
-              <select id="conv-preset" name="quality_preset">
-                <option value="high">High Quality</option>
-                <option value="balanced" selected>Balanced</option>
-                <option value="compact">Compact (Smallest)</option>
-              </select>
-            </div>
-
-            <div class="form-field" id="conv-bitrate-group">
-              <label for="conv-bitrate">Audio Bitrate</label>
-              <select id="conv-bitrate" name="audio_bitrate">
-                <option value="320k">320 kbps</option>
-                <option value="256k">256 kbps</option>
-                <option value="192k" selected>192 kbps</option>
-                <option value="128k">128 kbps</option>
-                <option value="96k">96 kbps</option>
-              </select>
-            </div>
-
-            <div class="form-field" id="conv-fps-group">
-              <label for="conv-fps">Frame Rate (FPS)</label>
-              <select id="conv-fps" name="fps">
-                <option value="">Keep Original</option>
-                <option value="60">60 fps</option>
-                <option value="30">30 fps</option>
-                <option value="24">24 fps</option>
-                <option value="15">15 fps (Ideal for GIF)</option>
-                <option value="10">10 fps (Light GIF)</option>
-              </select>
-            </div>
-
-            <div class="form-field">
-              <label for="conv-start">Trim Start (optional)</label>
-              <input id="conv-start" name="start_time" type="text" placeholder="e.g. 00:05">
-            </div>
-
-            <div class="form-field">
-              <label for="conv-end">Trim End (optional)</label>
-              <input id="conv-end" name="end_time" type="text" placeholder="e.g. 00:25">
-            </div>
-          </div>
-
-          <div id="conv-mute-row" class="toggle-row">
-            <label class="checkbox-label">
-              <input id="conv-mute" type="checkbox">
-              <span>Strip audio track (output silent video)</span>
-            </label>
-          </div>
-
-          <div class="action-bar">
-            <button id="btn-start-convert" class="btn btn--primary btn--lg" type="submit" disabled>
-              Convert Media
-            </button>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <!-- TAB 4: QUEUE & LIBRARY -->
-    <section
-      id="panel-library"
-      class="tab-panel"
-      role="tabpanel"
-      aria-labelledby="tab-btn-library"
-      hidden
-    >
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2>All Jobs</h2>
-            <p class="muted">Track active downloads and conversions, cancel running tasks, or grab finished files.</p>
-          </div>
-        </div>
-        <div id="all-jobs-list" class="jobs-list"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-header card-header--wrap">
-          <div>
-            <h2>Media Library</h2>
-            <p class="muted">Files stored locally inside your TubeForge workspace.</p>
-          </div>
-          <div class="filter-pills" role="group" aria-label="Filter library files">
-            <button class="filter-chip is-active" type="button" data-filter="all">All</button>
-            <button class="filter-chip" type="button" data-filter="download">Downloads</button>
-            <button class="filter-chip" type="button" data-filter="converted">Converted</button>
-            <button class="filter-chip" type="button" data-filter="upload">Uploads</button>
-          </div>
-        </div>
-        <div id="library-files-list" class="files-list"></div>
-      </div>
-    </section>
-
-    <!-- LIVE ACTIVITY STRIP -->
-    <section id="live-activity-section" class="card activity-strip" aria-label="Recent activity">
-      <div class="activity-header">
-        <h3>Live Activity</h3>
-        <button id="btn-view-all-jobs" class="btn btn--ghost btn--sm" type="button">
-          Open Library
-        </button>
-      </div>
-      <div id="recent-jobs-list" class="jobs-list"></div>
-    </section>
-  </main>
-
-  <!-- iOS-STYLE FLOATING PILL BOTTOM NAVIGATION BAR -->
-  <nav class="floating-pill-nav" aria-label="Workspace sections">
-    <div class="pill-nav-track" role="tablist" aria-label="Studio modes">
-      <div id="pill-nav-indicator" class="pill-nav-indicator" aria-hidden="true"></div>
-
-      <button
-        id="tab-btn-downloader"
-        class="pill-tab is-active"
-        type="button"
-        role="tab"
-        aria-selected="true"
-        aria-controls="panel-downloader"
-        data-tab="downloader"
-      >
-        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
-        </svg>
-        <span>Download</span>
-      </button>
-
-      <button
-        id="tab-btn-status"
-        class="pill-tab"
-        type="button"
-        role="tab"
-        aria-selected="false"
-        aria-controls="panel-status"
-        data-tab="status"
-        tabindex="-1"
-      >
-        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"/><path d="M9.5 9.5c.4 1.6 1.9 3.6 3.7 4.4l1.5-1.1 2.2 1.1-.8 2.1c-.9.3-2.9.2-5.4-2.1s-2.9-4.4-2.6-5.3l2.1-.8 1.1 2.2-1.1 1.5z"/>
-        </svg>
-        <span>Status</span>
-      </button>
-
-      <button
-        id="tab-btn-converter"
-        class="pill-tab"
-        type="button"
-        role="tab"
-        aria-selected="false"
-        aria-controls="panel-converter"
-        data-tab="converter"
-        tabindex="-1"
-      >
-        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 7h13l-3-3M20 17H7l3 3"/><path d="M17 7l-3 3M7 17l3-3"/>
-        </svg>
-        <span>Convert</span>
-      </button>
-
-      <button
-        id="tab-btn-library"
-        class="pill-tab"
-        type="button"
-        role="tab"
-        aria-selected="false"
-        aria-controls="panel-library"
-        data-tab="library"
-        tabindex="-1"
-      >
-        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>
-        </svg>
-        <span>Library</span>
-        <span id="library-count-badge" class="count-badge">0</span>
-      </button>
-    </div>
-  </nav>
+    </form>
+  </dialog>
 
   <script type="module" src="/static/app.js"></script>
 </body>

@@ -192,3 +192,15 @@ class UpdateInstallStatus(BaseModel):
     message: str = ""
     target_version: str | None = None
     error: str | None = None
+
+
+class RenameFileRequest(BaseModel):
+    filename: str = Field(..., min_length=1, max_length=180)
+
+
+class StorageInfo(BaseModel):
+    workspace_bytes: int
+    disk_total_bytes: int
+    disk_free_bytes: int
+    file_count: int
+    data_dir: str

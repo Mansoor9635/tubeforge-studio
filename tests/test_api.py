@@ -271,3 +271,59 @@ def test_youtube_inspect_and_download_mocked(
     assert done["output_file_id"] is not None
     assert calls["extract_download"] == 1
     assert calls["separate_download"] == 0
+
+
+def test_rename_file_and_storage_info(client: TestClient, tmp_path: Path) -> None:
+    sample = _make_sample_mp4(tmp_path / "orig_clip.mp4")
+
+    # Initial storage info works on empty workspace
+    st0 = client.get("/api/storage")
+    assert st0.status_code == 200
+    data0 = st0.json()
+    assert data0["file_count"] == 0
+    assert data0["workspace_bytes"] == 0
+    assert data0["disk_total_bytes"] > 0
+    assert data0["disk_free_bytes"] >= 0
+    assert data0["data_dir"]
+
+    # Upload file
+    with sample.open("rb") as fh:
+        up = client.post(
+            "/api/media/upload",
+            files={"file": ("orig_clip.mp4", fh, "video/mp4")},
+        )
+    assert up.status_code == 201
+    fid = up.json()["file_id"]
+    orig_size = up.json()["size_bytes"]
+
+    # Storage info reflects uploaded file
+    st1 = client.get("/api/storage")
+    assert st1.status_code == 200
+    assert st1.json()["file_count"] == 1
+    assert st1.json()["workspace_bytes"] == orig_size
+
+    # Rename preserving extension and stripping path traversal characters
+    ren = client.patch(
+        f"/api/media/files/{fid}",
+        json={"filename": "../../Studio Cut: Take 1"},
+    )
+    assert ren.status_code == 200
+    renamed = ren.json()
+    assert renamed["filename"].endswith(".mp4")
+    assert "/" not in renamed["filename"] and "\\" not in renamed["filename"]
+    assert ".." not in renamed["filename"]
+    assert renamed["probe"]["filename"] == renamed["filename"]
+
+    # Rename with explicit matching extension doesn't double-append .mp4
+    ren2 = client.patch(
+        f"/api/media/files/{fid}",
+        json={"filename": "Final Master.mp4"},
+    )
+    assert ren2.status_code == 200
+    assert ren2.json()["filename"] == "Final Master.mp4"
+
+    # Unknown file returns 404
+    assert client.patch("/api/media/files/doesnotexist", json={"filename": "x"}).status_code == 404
+
+    # Cleanup
+    assert client.delete(f"/api/media/files/{fid}").status_code == 200

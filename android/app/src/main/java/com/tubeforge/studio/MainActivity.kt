@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.tubeforge.studio.ui.TubeForgeRoot
 import com.tubeforge.studio.ui.TubeForgeViewModel
 import com.tubeforge.studio.ui.theme.TubeForgeTheme
@@ -16,7 +18,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleSendIntent(intent)
         setContent {
-            TubeForgeTheme {
+            val state by viewModel.state.collectAsState()
+            TubeForgeTheme(themeMode = state.themeMode) {
                 TubeForgeRoot(viewModel = viewModel)
             }
         }

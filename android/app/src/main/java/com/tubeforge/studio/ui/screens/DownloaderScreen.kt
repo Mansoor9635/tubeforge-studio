@@ -3,14 +3,12 @@ package com.tubeforge.studio.ui.screens
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,17 +21,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -47,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,17 +67,11 @@ import com.tubeforge.studio.data.detectPlatform
 import com.tubeforge.studio.ui.TubeForgeUiState
 import com.tubeforge.studio.ui.components.JobProgressCard
 import com.tubeforge.studio.ui.components.StatusPill
-import com.tubeforge.studio.ui.theme.StudioAccent
-import com.tubeforge.studio.ui.theme.StudioBorder
-import com.tubeforge.studio.ui.theme.StudioCard
-import com.tubeforge.studio.ui.theme.StudioFacebook
-import com.tubeforge.studio.ui.theme.StudioInstagram
-import com.tubeforge.studio.ui.theme.StudioMuted
-import com.tubeforge.studio.ui.theme.StudioWhatsApp
-import com.tubeforge.studio.ui.theme.StudioYouTube
+import com.tubeforge.studio.ui.components.StudioSurface
+import com.tubeforge.studio.ui.theme.LocalStudioColors
 import com.tubeforge.studio.ui.theme.studioTextFieldColors
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloaderScreen(
     state: TubeForgeUiState,
@@ -98,39 +92,25 @@ fun DownloaderScreen(
     onConvertFile: (String) -> Unit,
     onDismissJob: (String) -> Unit,
 ) {
+    val c = LocalStudioColors.current
     val context = LocalContext.current
     val inspected = state.inspectedInfo
     val detectedPlatform = detectPlatform(state.urlInput) ?: inspected?.platform
-    val isInstagram = detectedPlatform == "instagram"
-    val isFacebook = detectedPlatform == "facebook"
-    val isMeta = isInstagram || isFacebook
+    val isMeta = detectedPlatform == "instagram" || detectedPlatform == "facebook"
     val isImageOrCarousel = (inspected?.platform == "instagram" || inspected?.platform == "facebook") &&
         (inspected.mediaType == "image" || inspected.mediaType == "carousel")
 
     val formatOptions = remember(state.profiles, state.downloadMode, isMeta) {
         buildList {
-            if (isMeta && state.downloadMode == "video") {
-                add("original" to "Original (Photo / Video / ZIP)")
-            }
+            if (isMeta && state.downloadMode == "video") add("original" to "Original (photo / video / ZIP)")
             state.profiles
                 .filter { if (state.downloadMode == "audio") it.kind == "audio" else it.kind != "audio" }
                 .forEach { add(it.key to it.label) }
         }
     }
-    val qualityOptions = remember(state.inspectedInfo) {
-        val tiers = state.inspectedInfo?.qualityChoices?.takeIf { it.isNotEmpty() }
+    val qualityTiers = remember(state.inspectedInfo) {
+        state.inspectedInfo?.qualityChoices?.takeIf { it.isNotEmpty() }
             ?: listOf("best", "2160", "1440", "1080", "720", "480", "360")
-        tiers.map { q ->
-            q to when (q) {
-                "best" -> "Best Available"
-                "2160" -> "2160p (4K)"
-                "1440" -> "1440p (2K)"
-                "1080" -> "1080p (Full HD)"
-                "720" -> "720p (HD)"
-                "480" -> "480p (SD)"
-                else -> "${q}p"
-            }
-        }
     }
 
     LazyColumn(
@@ -139,25 +119,17 @@ fun DownloaderScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { Spacer(Modifier.height(4.dp)) }
+        item { Spacer(Modifier.height(2.dp)) }
 
         item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = StudioCard),
-                border = BorderStroke(1.dp, StudioAccent.copy(alpha = 0.34f)),
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StudioSurface {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "Omni-Media Downloader",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+                        Text("Source link", style = MaterialTheme.typography.titleMedium)
                         if (detectedPlatform != null) {
                             StatusPill(
                                 text = when (detectedPlatform) {
@@ -166,46 +138,38 @@ fun DownloaderScreen(
                                     else -> "YouTube"
                                 },
                                 tint = when (detectedPlatform) {
-                                    "instagram" -> StudioInstagram
-                                    "facebook" -> StudioFacebook
-                                    else -> StudioYouTube
+                                    "instagram" -> c.instagram
+                                    "facebook" -> c.facebook
+                                    else -> c.youtube
                                 },
                             )
                         }
                     }
 
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusPill(text = "YouTube 4K", tint = StudioYouTube)
-                        StatusPill(text = "IG Reels/Posts", tint = StudioInstagram)
-                        StatusPill(text = "FB Videos/Stories", tint = StudioFacebook)
-                        StatusPill(text = "WA Status", tint = StudioWhatsApp)
-                    }
-
-                    Text(
-                        text = "Paste a YouTube video/short link, public Instagram post/reel/carousel, or public Facebook video, reel, post, or story link.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = StudioMuted,
-                    )
-
                     OutlinedTextField(
                         value = state.urlInput,
                         onValueChange = onUrlChange,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = studioTextFieldColors(),
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        label = { Text("Video, Post or Story URL") },
-                        placeholder = { Text("YouTube, Instagram, or Facebook link...") },
                         singleLine = true,
+                        placeholder = { Text("Paste YouTube, Instagram, or Facebook URL") },
                         trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                                    if (!clip.isNullOrBlank()) onUrlChange(clip.trim())
-                                },
-                            ) {
-                                Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste link")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (state.urlInput.isNotBlank()) {
+                                    IconButton(onClick = { onUrlChange("") }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear link", tint = c.muted)
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        val clip = cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                                        if (!clip.isNullOrBlank()) onUrlChange(clip.trim())
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste link", tint = c.accent)
+                                }
                             }
                         },
                     )
@@ -213,22 +177,23 @@ fun DownloaderScreen(
                     OutlinedButton(
                         onClick = onInspect,
                         enabled = !state.isInspecting && state.urlInput.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
                     ) {
                         if (state.isInspecting) {
-                            CircularProgressIndicator(modifier = Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
                             Spacer(Modifier.width(8.dp))
                             Text("Inspecting...")
                         } else {
-                            Icon(Icons.Rounded.Search, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Inspect Link")
+                            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Inspect link")
                         }
                     }
 
                     AnimatedVisibility(
                         visible = state.inspectedInfo != null,
-                        enter = fadeIn() + scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)) + expandVertically(),
+                        enter = fadeIn() + expandVertically(),
                         exit = fadeOut(),
                     ) {
                         state.inspectedInfo?.let { info ->
@@ -237,8 +202,8 @@ fun DownloaderScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0xFF070B18)),
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(c.chrome),
                                 ) {
                                     if (!info.thumbnail.isNullOrBlank()) {
                                         AsyncImage(
@@ -249,7 +214,7 @@ fun DownloaderScreen(
                                         )
                                     }
                                     val badge = when (info.mediaType) {
-                                        "carousel" -> "${info.itemCount} items (ZIP)"
+                                        "carousel" -> "${info.itemCount} items"
                                         "image" -> "Photo"
                                         else -> info.durationString ?: "Video"
                                     }
@@ -257,38 +222,21 @@ fun DownloaderScreen(
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
                                             .padding(8.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(Color(0xDD050713))
-                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xDD0C0C0F))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
                                     ) {
                                         Text(badge, style = MaterialTheme.typography.labelSmall, color = Color.White)
                                     }
                                 }
-                                Text(info.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(info.title, style = MaterialTheme.typography.titleSmall)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    StatusPill(
-                                        text = when (info.platform) {
-                                            "instagram" -> "Instagram"
-                                            "facebook" -> "Facebook"
-                                            else -> "YouTube"
-                                        },
-                                        tint = when (info.platform) {
-                                            "instagram" -> StudioInstagram
-                                            "facebook" -> StudioFacebook
-                                            else -> StudioYouTube
-                                        },
-                                    )
-                                    if (!info.uploader.isNullOrBlank()) {
-                                        StatusPill(text = info.uploader, tint = StudioMuted)
-                                    }
-                                    if (info.mediaType == "carousel") {
-                                        StatusPill(text = "${info.itemCount} items", tint = StudioAccent)
-                                    } else if (info.mediaType == "image") {
-                                        StatusPill(text = "Image Post", tint = StudioAccent)
-                                    }
+                                    if (!info.uploader.isNullOrBlank()) StatusPill(text = info.uploader, tint = c.muted)
+                                    if (info.mediaType == "carousel") StatusPill(text = "Carousel (ZIP)", tint = c.indigo)
+                                    else if (info.mediaType == "image") StatusPill(text = "Image", tint = c.indigo)
                                 }
                                 if (!info.description.isNullOrBlank()) {
-                                    Text(info.description, style = MaterialTheme.typography.bodySmall, color = StudioMuted, maxLines = 3)
+                                    Text(info.description, style = MaterialTheme.typography.bodySmall, maxLines = 3)
                                 }
                             }
                         }
@@ -298,13 +246,9 @@ fun DownloaderScreen(
         }
 
         item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = StudioCard),
-                border = BorderStroke(1.dp, StudioBorder),
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Output Configuration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            StudioSurface {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Download options", style = MaterialTheme.typography.titleMedium)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -315,50 +259,60 @@ fun DownloaderScreen(
                         FilterChip(
                             selected = state.downloadMode == "audio",
                             onClick = { onModeChange("audio") },
-                            label = { Text("Audio Only") },
+                            label = { Text("Audio only") },
                             enabled = !isImageOrCarousel,
                         )
                     }
 
-                    SimpleDropdown(
-                        label = "Target Format",
-                        selectedKey = state.downloadFormat,
-                        options = formatOptions,
-                        onSelect = onFormatChange,
-                    )
-
                     if (state.downloadMode == "video" && !isImageOrCarousel) {
-                        SimpleDropdown(
-                            label = "Max Resolution",
-                            selectedKey = state.downloadQuality,
-                            options = qualityOptions,
-                            onSelect = onQualityChange,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Resolution", style = MaterialTheme.typography.labelMedium)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                qualityTiers.forEach { q ->
+                                    val selected = state.downloadQuality == q
+                                    val label = when (q) {
+                                        "best" -> "Best"
+                                        "2160" -> "4K"
+                                        "1440" -> "2K"
+                                        else -> "${q}p"
+                                    }
+                                    Surface(
+                                        modifier = Modifier.clickable { onQualityChange(q) },
+                                        shape = RoundedCornerShape(7.dp),
+                                        color = if (selected) c.accentSoft else c.chrome,
+                                        border = BorderStroke(1.dp, if (selected) c.accent else c.border),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (selected) c.accent else c.textSecondary,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    SimpleDropdown("Format", state.downloadFormat, formatOptions, onFormatChange)
 
                     val selectedProfile = state.profiles.find { it.key == state.downloadFormat }
                     val isOriginal = state.downloadFormat == "original"
                     if (!isOriginal && state.downloadMode == "video" && state.downloadFormat != "gif") {
                         SimpleDropdown(
-                            label = "Encoding Quality",
-                            selectedKey = state.downloadPreset,
-                            options = listOf("high" to "High Quality", "balanced" to "Balanced", "compact" to "Compact"),
-                            onSelect = onPresetChange,
+                            "Quality",
+                            state.downloadPreset,
+                            listOf("high" to "High quality", "balanced" to "Balanced", "compact" to "Compact"),
+                            onPresetChange,
                         )
                     }
-
                     if (!isOriginal && (selectedProfile?.supportsAudioBitrate == true || state.downloadMode == "audio")) {
                         SimpleDropdown(
-                            label = "Audio Bitrate",
-                            selectedKey = state.downloadBitrate,
-                            options = listOf(
-                                "320k" to "320 kbps",
-                                "256k" to "256 kbps",
-                                "192k" to "192 kbps",
-                                "128k" to "128 kbps",
-                                "96k" to "96 kbps",
-                            ),
-                            onSelect = onBitrateChange,
+                            "Audio bitrate",
+                            state.downloadBitrate,
+                            listOf("320k" to "320 kbps", "256k" to "256 kbps", "192k" to "192 kbps", "128k" to "128 kbps", "96k" to "96 kbps"),
+                            onBitrateChange,
                         )
                     }
 
@@ -367,22 +321,20 @@ fun DownloaderScreen(
                             OutlinedTextField(
                                 value = state.downloadTrimStart,
                                 onValueChange = onTrimStartChange,
-                                label = { Text("Trim Start") },
+                                label = { Text("Trim start") },
                                 placeholder = { Text("00:30") },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = studioTextFieldColors(),
-                                textStyle = MaterialTheme.typography.bodyMedium,
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
                             OutlinedTextField(
                                 value = state.downloadTrimEnd,
                                 onValueChange = onTrimEndChange,
-                                label = { Text("Trim End") },
+                                label = { Text("Trim end") },
                                 placeholder = { Text("02:15") },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = studioTextFieldColors(),
-                                textStyle = MaterialTheme.typography.bodyMedium,
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
@@ -392,54 +344,35 @@ fun DownloaderScreen(
                     if (!isOriginal && state.downloadMode == "video" && !isImageOrCarousel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = state.downloadCompatReencode, onCheckedChange = onCompatChange)
-                            Text(
-                                "Transcode to H.264 / AAC for universal playback",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            Text("Transcode to universal H.264 / AAC", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         }
                     }
+
+                    Text("Saves to Downloads/TubeForgeStudio on your phone.", style = MaterialTheme.typography.bodySmall)
 
                     Button(
                         onClick = onStartDownload,
                         enabled = !state.isQueueingDownload && state.urlInput.isNotBlank() && state.health != null,
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null)
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            when {
-                                state.isInitializing -> "Preparing Engine..."
-                                state.isQueueingDownload -> "Queueing..."
-                                else -> "Start Download"
-                            }
-                        )
+                        Text(if (state.isInitializing) "Preparing engine..." else "Start download")
                     }
                 }
             }
         }
 
         if (state.jobs.isNotEmpty()) {
-            item {
-                Text(
-                    "Recent Activity",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            items(state.jobs.take(4), key = { it.jobId }) { job ->
-                JobProgressCard(
-                    job = job,
-                    onCancel = onCancelJob,
-                    onSave = onSaveJob,
-                    onShare = onShareJob,
-                    onConvert = onConvertFile,
-                    onDismiss = onDismissJob,
-                )
+            item { Text("Active & recent progress", style = MaterialTheme.typography.titleMedium) }
+            items(state.jobs.take(5), key = { it.jobId }) { job ->
+                JobProgressCard(job, onCancelJob, onSaveJob, onShareJob, onConvertFile, onDismissJob)
             }
         }
 
-        item { Spacer(Modifier.height(112.dp)) }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 }
 
@@ -465,9 +398,8 @@ fun SimpleDropdown(
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(10.dp),
             colors = studioTextFieldColors(),
-            textStyle = MaterialTheme.typography.bodyLarge,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)

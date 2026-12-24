@@ -83,7 +83,7 @@ def _launch_browser_fallback(url: str) -> None:
     root.title("TubeForge Studio")
     root.geometry("400x200")
     root.resizable(False, False)
-    root.configure(bg="#060916")
+    root.configure(bg="#111114")
 
     tk.Label(
         root,
@@ -164,10 +164,10 @@ def main() -> None:
         webview.create_window(
             title="TubeForge Studio",
             url=url,
-            width=1320,
-            height=880,
-            min_size=(940, 660),
-            background_color="#060916",
+            width=1340,
+            height=860,
+            min_size=(980, 660),
+            background_color="#111114",
         )
         webview.start(
             gui="edgechromium",

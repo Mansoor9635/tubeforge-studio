@@ -1,6 +1,8 @@
 package com.tubeforge.studio.data
 
 import android.content.Context
+import android.os.StatFs
+import com.tubeforge.studio.engine.LocalValidators
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -179,6 +181,30 @@ class LocalStorageStore(context: Context) {
         saveStateLocked()
         true
     }
+
+    fun renameFile(fileId: String, newName: String): MediaFileRecord? = synchronized(lock) {
+        val entry = files[fileId] ?: return null
+        val ext = entry.record.ext.lowercase().ifBlank {
+            entry.record.filename.substringAfterLast('.', "").lowercase()
+        }
+        val rawStem = if (ext.isNotBlank() && newName.lowercase().endsWith(".$ext")) {
+            newName.dropLast(ext.length + 1)
+        } else {
+            newName
+        }
+        val safeStem = LocalValidators.sanitizeFilename(rawStem, fallback = "media")
+        val updatedName = if (ext.isNotBlank()) "$safeStem.$ext" else safeStem
+        val updatedProbe = entry.record.probe?.copy(filename = updatedName)
+        val updated = entry.record.copy(filename = updatedName, probe = updatedProbe)
+        files[fileId] = entry.copy(record = updated)
+        saveStateLocked()
+        updated
+    }
+
+    fun deviceStorageBytes(): Pair<Long, Long> = runCatching {
+        val stat = StatFs(baseDir.absolutePath)
+        stat.availableBytes to stat.totalBytes
+    }.getOrDefault(0L to 0L)
 
     fun totalStorageBytes(): Long = synchronized(lock) {
         listOf(uploadsDir, downloadsDir, convertedDir).sumOf { dir ->
