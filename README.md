@@ -6,8 +6,8 @@
 
 A local-first desktop, web, and Android application for downloading YouTube videos/audio and public Instagram posts, reels, and carousels, trimming clips, and converting media across 13 video, audio, and animated GIF formats — with no cloud uploads and no subscriptions.
 
-[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.2.1-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudioSetup.exe)
-[![Download Android APK](https://img.shields.io/badge/Download-Standalone_Android_APK_v1.2.1-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudio-v1.2.1.apk)
+[![Download Windows Installer](https://img.shields.io/badge/Download-Windows_Installer_v1.3.0-0284c7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.3.0/TubeForgeStudioSetup.exe)
+[![Download Android APK](https://img.shields.io/badge/Download-Standalone_Android_APK_v1.3.0-34d399?style=for-the-badge&logo=android&logoColor=0b0f19)](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.3.0/TubeForgeStudio-v1.3.0.apk)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -56,7 +56,7 @@ TubeForge Studio pairs two battle-tested open-source engines — **[yt-dlp](http
 
 Use it in whichever mode fits your workflow:
 - **Windows Desktop App (`TubeForgeStudioSetup.exe`):** One-click Windows installer bundling Python, FastAPI, `yt-dlp`, FFmpeg, and an Edge WebView2 native window — zero developer setup required.
-- **Standalone Android App (`TubeForgeStudio-v1.2.1.apk`) & PWA:** 100% independent native Kotlin + Jetpack Compose Material 3 app with **embedded Python, `yt-dlp` (with automatic background updates), QuickJS (`libqjs.so`), and FFmpeg `7.1.1`** — requires **no PC, Windows app, or external server**. Saves directly to `Downloads/TubeForgeStudio` via `MediaStore.Downloads` and supports Android Share-Sheet integration and in-app `yt-dlp` updates. Also installable as a Chrome PWA when self-hosting the web app.
+- **Standalone Android App (`TubeForgeStudio-v1.3.0.apk`) & PWA:** 100% independent native Kotlin + Jetpack Compose Material 3 app with **embedded Python, `yt-dlp` (with automatic background updates), QuickJS (`libqjs.so`), FFmpeg `7.1.1`, and built-in GitHub Releases self-updater** — requires **no PC, Windows app, or external server**. Saves directly to `Downloads/TubeForgeStudio` via `MediaStore.Downloads` and supports Android Share-Sheet integration. Also installable as a Chrome PWA when self-hosting the web app.
 - **Local Web App (`run.py`):** Self-hosted browser workbench on `http://127.0.0.1:8000` (or LAN).
 - **Containerized Web Service (`Dockerfile` / `railway.toml`):** Ready to deploy on Docker or Railway.
 
@@ -74,8 +74,9 @@ It is built for:
 
 | Feature | Details |
 |---|---|
-| **Windows Setup Installer** | Standalone `TubeForgeStudioSetup.exe` (`58.54 MB`) with bundled runtime, shortcuts, and standard Windows uninstaller |
-| **Standalone Android App + PWA** | Independent Kotlin/Jetpack Compose APK (`TubeForgeStudio-v1.2.1.apk`, `162.44 MB`) with embedded Python, `yt-dlp`, and FFmpeg `7.1.1` (no PC required), auto-updating `yt-dlp`, Share-Sheet support, and `MediaStore.Downloads` |
+| **Windows Setup Installer** | Standalone `TubeForgeStudioSetup.exe` (`58.56 MB`) with bundled runtime, shortcuts, in-app GitHub Releases auto-updater, and standard Windows uninstaller |
+| **Standalone Android App + PWA** | Independent Kotlin/Jetpack Compose APK (`TubeForgeStudio-v1.3.0.apk`, `162.46 MB`) with embedded Python, `yt-dlp`, FFmpeg `7.1.1` (no PC required), auto-updating `yt-dlp`, in-app APK self-updater, Share-Sheet support, and `MediaStore.Downloads` |
+| **In-App GitHub Updates** | Both Windows and Android check GitHub Releases automatically, verify SHA-256 checksums, and download + launch the new installer/APK directly inside the app |
 | **Fast YouTube Inspect & Download** | Single-pass extraction/download (no double fetch), 10-minute inspect cache, instant YouTube oEmbed preview on Android, concurrent fragment downloads (`-N 8`), 64 KB buffers, throttled `state.json` I/O, and transient HTTP 403 retry |
 | **YouTube Inspector & Downloader** | Preview thumbnail, duration, channel, view count, and stream resolutions up to 4K (2160p) or audio-only extraction (`noplaylist=True`) |
 | **Instagram Downloads** | Public Instagram posts (`/p/`), reels (`/reel/`, `/reels/`), TV (`/tv/`), photo posts (OpenGraph fallback), and multi-slide carousels (packaged as `.zip`) |
@@ -139,8 +140,8 @@ It is built for:
 
 ### Option A — Windows Installer (`.exe`) — No Python or FFmpeg Required
 
-1. Download **`TubeForgeStudioSetup.exe`** (`58.54 MB`) from [GitHub Releases v1.2.1](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.2.1) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudioSetup.exe)).
-   - SHA-256: `5436185819e088fb676c528d0f862abc72e8b9fefcfec743deae173c7e26fb91`
+1. Download **`TubeForgeStudioSetup.exe`** (`58.56 MB`) from [GitHub Releases v1.3.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.3.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.3.0/TubeForgeStudioSetup.exe)).
+   - SHA-256: `4371a9336bc701ce52024dd4a01a998695f0277af97e8a31bb690922878130f3`
 2. Run `TubeForgeStudioSetup.exe` and follow the setup wizard (supports per-user install without admin rights or system-wide install with UAC, optional Desktop icon, and Start Menu shortcuts).
 3. Launch **TubeForge Studio** — it opens in a dedicated desktop window with Python, `yt-dlp`, `httpx`, and FFmpeg built in.
 
@@ -150,9 +151,9 @@ It is built for:
 
 ### Option B — Android App (`.apk`) & PWA
 
-#### Native Standalone Android APK (`v1.2.1` — No PC or Server Required)
-1. Download **`TubeForgeStudio-v1.2.1.apk`** (`162.44 MB`) from [GitHub Releases v1.2.1](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.2.1) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.2.1/TubeForgeStudio-v1.2.1.apk)).
-   - SHA-256: `6e548bd97755eb4c83870c683b6fad32bb497789e3f70533e09b985a05950aa5`
+#### Native Standalone Android APK (`v1.3.0` — No PC or Server Required)
+1. Download **`TubeForgeStudio-v1.3.0.apk`** (`162.46 MB`) from [GitHub Releases v1.3.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.3.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.3.0/TubeForgeStudio-v1.3.0.apk)).
+   - SHA-256: `6d90f53459875614ff85034858c0e4ddc12346404dcba2818d8ef1f7ab4299ce`
    - Universal APK covering `arm64-v8a`, `armeabi-v7a`, and `x86_64` (`com.tubeforge.studio`, `minSdk 26`, `targetSdk 35`, debug-signed). Allow **Install unknown apps** when prompted by Android.
 2. Open **TubeForge Studio** — on first launch it unpacks the embedded Python, `yt-dlp`, and FFmpeg `7.1.1` runtime automatically (takes a few seconds; the top-bar badge switches from `Loading...` to green **`On-Device`**).
 3. Start downloading YouTube videos, public Instagram posts/reels/carousels, or converting local phone files immediately — no Windows app or server needed. Use **Settings → Update yt-dlp Engine** anytime to stay up to date.
@@ -343,7 +344,7 @@ The standalone native Android app runs entirely on-device across 4 bottom-naviga
 1. **Download:** Paste links or share directly from YouTube/Instagram (**Share → TubeForge Studio**) to auto-fill, inspect, and download on-device.
 2. **Convert:** Pick any video/audio file from Android storage, inspect codecs with bundled FFmpeg `7.1.1`, trim, mute, adjust resolution/FPS/bitrate, and convert across all 13 formats.
 3. **Library:** Track active progress, cancel/dismiss jobs, filter stored files, **Share** directly via `FileProvider`, or tap **Save** to export straight to **`Downloads/TubeForgeStudio`** via `MediaStore.Downloads`.
-4. **Settings:** View on-device `yt-dlp`/FFmpeg status, run **Update yt-dlp Engine**, check local storage usage, and clear temporary files.
+4. **Settings:** View on-device `yt-dlp`/FFmpeg status, check/install **App Updates (GitHub Releases)** directly inside the app with SHA-256 verification, run **Update yt-dlp Engine**, check local storage usage, and clear temporary files.
 
 ---
 
@@ -389,7 +390,7 @@ tubeforge-studio/
 ├── assets/
 │   └── tubeforge.ico            # Multi-size Windows application icon
 ├── installer/
-│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script (v1.2.1)
+│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script (v1.3.0)
 ├── scripts/
 │   ├── build_windows.ps1        # Builds TubeForgeStudio.exe and TubeForgeStudioSetup.exe
 │   └── generate_assets.py       # Generates Windows .ico, PWA icons, and Android mipmaps
@@ -424,7 +425,10 @@ Interactive Swagger docs are available at `http://127.0.0.1:8000/docs` when runn
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/manifest.json` | Progressive Web App manifest |
-| `GET` | `/api/health` | Toolchain availability (`yt-dlp`, `ffmpeg`) and supported conversion profiles |
+| `GET` | `/api/health` | Toolchain availability (`yt-dlp`, `ffmpeg`), app version, desktop flag, and conversion profiles |
+| `GET` | `/api/update/check` | Check GitHub Releases (`releases/latest`) for a newer TubeForge Studio release |
+| `GET` | `/api/update/status` | Poll Windows in-app installer download/verification progress |
+| `POST` | `/api/update/install` | Download, verify SHA-256, and launch the Windows installer (desktop `.exe` only) |
 | `POST` | `/api/media/inspect` | Auto-detect and inspect a YouTube or public Instagram URL |
 | `POST` | `/api/media/download` | Auto-detect and queue a YouTube or Instagram download job |
 | `POST` | `/api/youtube/inspect` | Inspect YouTube video metadata and resolution tiers |
@@ -448,7 +452,7 @@ Interactive Swagger docs are available at `http://127.0.0.1:8000/docs` when runn
 ## Running Tests
 
 ```powershell
-# Run all 45 automated tests
+# Run all 49 automated tests
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 

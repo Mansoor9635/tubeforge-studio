@@ -1,6 +1,10 @@
 // TubeForge Studio frontend client
 
 const state = {
+  appVersion: "",
+  isDesktop: false,
+  availableUpdate: null,
+  updatePollTimer: null,
   profiles: [],
   jobs: [],
   files: [],
@@ -16,6 +20,17 @@ const state = {
 const els = {
   statusYtDlp: document.getElementById("status-ytdlp"),
   statusFfmpeg: document.getElementById("status-ffmpeg"),
+  btnCheckUpdate: document.getElementById("btn-check-update"),
+  updateBanner: document.getElementById("update-banner"),
+  updateBannerTitle: document.getElementById("update-banner-title"),
+  updateBannerMeta: document.getElementById("update-banner-meta"),
+  btnInstallUpdate: document.getElementById("btn-install-update"),
+  linkDownloadUpdate: document.getElementById("link-download-update"),
+  btnDismissUpdate: document.getElementById("btn-dismiss-update"),
+  updateProgressWrap: document.getElementById("update-progress-wrap"),
+  updateProgressLabel: document.getElementById("update-progress-label"),
+  updateProgressPct: document.getElementById("update-progress-pct"),
+  updateProgressFill: document.getElementById("update-progress-fill"),
   libraryBadge: document.getElementById("library-count-badge"),
   toastRegion: document.getElementById("toast-region"),
   tabButtons: Array.from(document.querySelectorAll('[role="tab"]')),
@@ -887,10 +902,116 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+function renderUpdateBanner(info) {
+  if (!info || !info.update_available) {
+    els.updateBanner.classList.add("is-hidden");
+    return;
+  }
+  state.availableUpdate = info;
+  els.updateBannerTitle.textContent = `Update available: v${info.latest_version}`;
+  const parts = [`Current: v${info.current_version}`];
+  if (info.asset_size_bytes) parts.push(`Installer: ${formatBytes(info.asset_size_bytes)}`);
+  if (info.release_name && info.release_name !== `v${info.latest_version}`) parts.push(info.release_name);
+  els.updateBannerMeta.textContent = parts.join(" · ");
+
+  els.btnInstallUpdate.classList.toggle("is-hidden", !info.can_auto_install);
+  els.linkDownloadUpdate.href = info.release_url || "#";
+  els.linkDownloadUpdate.classList.toggle("is-hidden", info.can_auto_install);
+  els.updateBanner.classList.remove("is-hidden");
+
+  els.btnCheckUpdate.textContent = `Update v${info.latest_version}`;
+  els.btnCheckUpdate.classList.add("status-pill--update-ready");
+}
+
+async function checkForAppUpdates(silent = false) {
+  const prevText = els.btnCheckUpdate.textContent;
+  els.btnCheckUpdate.disabled = true;
+  if (!silent) els.btnCheckUpdate.textContent = "Checking...";
+  try {
+    const info = await apiFetch("/api/update/check");
+    if (info.update_available) {
+      renderUpdateBanner(info);
+      if (!silent) {
+        showToast(`TubeForge Studio v${info.latest_version} is available!`, "success");
+      }
+    } else {
+      els.btnCheckUpdate.textContent = state.appVersion ? `v${state.appVersion} · Check Updates` : "Check Updates";
+      els.btnCheckUpdate.classList.remove("status-pill--update-ready");
+      if (!silent) {
+        showToast(`You're on the latest version (v${info.current_version}).`, "info");
+      }
+    }
+  } catch (err) {
+    els.btnCheckUpdate.textContent = prevText || (state.appVersion ? `v${state.appVersion} · Check Updates` : "Check Updates");
+    if (!silent) {
+      showToast(`Update check failed: ${err.message}`, "error");
+    }
+  } finally {
+    els.btnCheckUpdate.disabled = false;
+  }
+}
+
+function stopUpdatePolling() {
+  if (state.updatePollTimer) {
+    clearInterval(state.updatePollTimer);
+    state.updatePollTimer = null;
+  }
+}
+
+async function startInAppUpdateInstall() {
+  els.btnInstallUpdate.disabled = true;
+  els.btnDismissUpdate.classList.add("is-hidden");
+  els.updateProgressWrap.classList.remove("is-hidden");
+  els.updateProgressLabel.textContent = "Preparing update download...";
+  els.updateProgressPct.textContent = "0%";
+  els.updateProgressFill.style.width = "0%";
+  els.updateProgressFill.classList.remove("progress-fill--done", "progress-fill--error");
+
+  try {
+    await apiFetch("/api/update/install", { method: "POST" });
+    stopUpdatePolling();
+    state.updatePollTimer = setInterval(async () => {
+      try {
+        const st = await apiFetch("/api/update/status");
+        const pct = Math.max(0, Math.min(100, Number(st.progress || 0)));
+        els.updateProgressLabel.textContent = st.message || "Updating...";
+        els.updateProgressPct.textContent = `${Math.round(pct)}%`;
+        els.updateProgressFill.style.width = `${pct}%`;
+
+        if (st.status === "launching") {
+          stopUpdatePolling();
+          els.updateProgressFill.classList.add("progress-fill--done");
+          showToast("Installer launched — TubeForge Studio will restart automatically.", "success");
+        } else if (st.status === "error") {
+          stopUpdatePolling();
+          els.updateProgressFill.classList.add("progress-fill--error");
+          els.btnInstallUpdate.disabled = false;
+          els.btnDismissUpdate.classList.remove("is-hidden");
+          showToast(`Update failed: ${st.error || "Unknown error"}`, "error");
+        }
+      } catch {
+        // App may have exited cleanly as the installer restarts it
+        stopUpdatePolling();
+      }
+    }, 350);
+  } catch (err) {
+    els.updateProgressWrap.classList.add("is-hidden");
+    els.btnInstallUpdate.disabled = false;
+    els.btnDismissUpdate.classList.remove("is-hidden");
+    showToast(`Could not start update: ${err.message}`, "error");
+  }
+}
+
+els.btnCheckUpdate.addEventListener("click", () => checkForAppUpdates(false));
+els.btnInstallUpdate.addEventListener("click", startInAppUpdateInstall);
+els.btnDismissUpdate.addEventListener("click", () => els.updateBanner.classList.add("is-hidden"));
+
 async function bootstrap() {
   try {
     const health = await apiFetch("/api/health");
     state.profiles = health.profiles || [];
+    state.appVersion = health.app_version || "";
+    state.isDesktop = Boolean(health.is_desktop);
 
     els.statusYtDlp.textContent = health.yt_dlp_available
       ? `yt-dlp: ${health.yt_dlp_version}`
@@ -900,9 +1021,12 @@ async function bootstrap() {
     els.statusFfmpeg.textContent = health.ffmpeg_available ? "FFmpeg: ready" : "FFmpeg: missing";
     els.statusFfmpeg.className = `status-pill ${health.ffmpeg_available ? "status-pill--ok" : "status-pill--warn"}`;
 
+    els.btnCheckUpdate.textContent = state.appVersion ? `v${state.appVersion} · Check Updates` : "Check Updates";
+
     populateYouTubeFormats();
     populateConverterFormats(null);
     await Promise.all([refreshJobs(), refreshFiles()]);
+    setTimeout(() => checkForAppUpdates(true), 1800);
   } catch (err) {
     showToast(`Failed to connect to studio backend: ${err.message}`, "error");
   }

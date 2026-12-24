@@ -162,8 +162,32 @@ class ProfileDescriptor(BaseModel):
 
 class HealthStatus(BaseModel):
     status: str
+    app_version: str = ""
+    is_desktop: bool = False
     yt_dlp_available: bool
     yt_dlp_version: str | None = None
     ffmpeg_available: bool
     ffmpeg_path: str | None = None
     profiles: list[ProfileDescriptor]
+
+
+class UpdateCheckResponse(BaseModel):
+    current_version: str
+    latest_version: str
+    update_available: bool
+    release_url: str
+    release_name: str = ""
+    release_notes: str = ""
+    asset_name: str | None = None
+    asset_size_bytes: int | None = None
+    asset_sha256: str | None = None
+    download_url: str | None = None
+    can_auto_install: bool = False
+
+
+class UpdateInstallStatus(BaseModel):
+    status: Literal["idle", "downloading", "verifying", "launching", "error"] = "idle"
+    progress: float = 0.0
+    message: str = ""
+    target_version: str | None = None
+    error: str | None = None

@@ -14,10 +14,12 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import (
     ALLOWED_UPLOAD_EXTENSIONS,
+    APP_VERSION,
     CONVERSION_PROFILES,
     MAX_UPLOAD_BYTES,
     PROJECT_ROOT,
     get_subdir,
+    is_frozen,
     resolve_ffmpeg_executable,
 )
 from app.instagram_engine import inspect_instagram_url
@@ -32,10 +34,13 @@ from app.models import (
     MediaInspectRequest,
     MediaProbeInfo,
     ProfileDescriptor,
+    UpdateCheckResponse,
+    UpdateInstallStatus,
     YouTubeDownloadRequest,
     YouTubeInspectRequest,
     YouTubeVideoInfo,
 )
+from app.update_engine import check_for_app_update, update_coordinator
 from app.validators import sanitize_filename, validate_media_url
 from app.youtube_engine import get_yt_dlp_version, inspect_youtube_url
 
@@ -55,7 +60,7 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title="TubeForge Studio",
         description="YouTube & Instagram Media Downloader & Local Conversion Studio",
-        version="1.2.1",
+        version=APP_VERSION,
         lifespan=lifespan,
     )
 
@@ -106,12 +111,38 @@ def create_app() -> FastAPI:
         ]
         return HealthStatus(
             status="ok" if (yt_ok and ffmpeg_exe) else "degraded",
+            app_version=APP_VERSION,
+            is_desktop=is_frozen(),
             yt_dlp_available=yt_ok,
             yt_dlp_version=yt_ver,
             ffmpeg_available=bool(ffmpeg_exe),
             ffmpeg_path=ffmpeg_exe,
             profiles=profiles,
         )
+
+    @application.get("/api/update/check", response_model=UpdateCheckResponse)
+    async def check_update():
+        try:
+            return await asyncio.to_thread(check_for_app_update)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not check for updates: {exc}") from exc
+
+    @application.get("/api/update/status", response_model=UpdateInstallStatus)
+    async def update_status():
+        return update_coordinator.get_status()
+
+    @application.post("/api/update/install", response_model=UpdateInstallStatus, status_code=202)
+    async def install_update():
+        try:
+            info = await asyncio.to_thread(check_for_app_update)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not check for updates: {exc}") from exc
+        if not info.update_available:
+            raise HTTPException(status_code=409, detail=f"Already running latest version (v{APP_VERSION}).")
+        try:
+            return update_coordinator.start_windows_update(info)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/api/youtube/inspect", response_model=YouTubeVideoInfo)
     async def youtube_inspect(payload: YouTubeInspectRequest):

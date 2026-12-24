@@ -38,6 +38,9 @@
       <div class="engine-status" aria-label="Backend engine status">
         <span id="status-ytdlp" class="status-pill status-pill--loading">yt-dlp: checking...</span>
         <span id="status-ffmpeg" class="status-pill status-pill--loading">FFmpeg: checking...</span>
+        <button id="btn-check-update" class="status-pill status-pill--interactive" type="button" title="Check GitHub Releases for app updates">
+          Check Updates
+        </button>
       </div>
     </div>
 
@@ -84,6 +87,35 @@
   </header>
 
   <main id="main-content" class="container main-shell">
+    <section id="update-banner" class="update-banner is-hidden" aria-live="polite">
+      <div class="update-banner-main">
+        <div>
+          <strong id="update-banner-title">Update available</strong>
+          <p id="update-banner-meta" class="update-banner-meta"></p>
+        </div>
+        <div class="update-banner-actions">
+          <button id="btn-install-update" class="btn btn--primary btn--sm is-hidden" type="button">
+            Update &amp; Restart
+          </button>
+          <a id="link-download-update" class="btn btn--secondary btn--sm is-hidden" href="#" target="_blank" rel="noopener noreferrer">
+            Open Release Page
+          </a>
+          <button id="btn-dismiss-update" class="btn btn--ghost btn--sm" type="button">
+            Later
+          </button>
+        </div>
+      </div>
+      <div id="update-progress-wrap" class="upload-progress is-hidden">
+        <div class="progress-row">
+          <span id="update-progress-label">Downloading update...</span>
+          <span id="update-progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="update-progress-fill" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
     <!-- TAB 1: YOUTUBE DOWNLOADER -->

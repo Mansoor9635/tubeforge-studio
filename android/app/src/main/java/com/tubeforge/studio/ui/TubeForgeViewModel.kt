@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tubeforge.studio.BuildConfig
 import com.tubeforge.studio.data.ConvertRequest
 import com.tubeforge.studio.data.DownloadHelper
 import com.tubeforge.studio.data.HealthStatus
@@ -14,9 +15,12 @@ import com.tubeforge.studio.data.MediaFileRecord
 import com.tubeforge.studio.data.MediaProbeInfo
 import com.tubeforge.studio.data.MediaSourceInfo
 import com.tubeforge.studio.data.ProfileDescriptor
+import com.tubeforge.studio.engine.AppUpdateInfo
+import com.tubeforge.studio.engine.AppUpdateManager
 import com.tubeforge.studio.engine.ConversionProfiles
 import com.tubeforge.studio.engine.LocalTubeForgeEngine
 import com.tubeforge.studio.engine.LocalValidators
+import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +47,14 @@ data class TubeForgeUiState(
     val isUpdatingYtDlp: Boolean = false,
     val engineError: String? = null,
     val storageUsageBytes: Long = 0L,
+    // App self-updater (GitHub Releases)
+    val appVersion: String = BuildConfig.VERSION_NAME,
+    val isCheckingAppUpdate: Boolean = false,
+    val availableAppUpdate: AppUpdateInfo? = null,
+    val isDownloadingAppUpdate: Boolean = false,
+    val appUpdateProgress: Float = 0f,
+    val appUpdateStatus: String = "",
+    val pendingInstallApk: File? = null,
     // Downloader
     val urlInput: String = "",
     val isInspecting: Boolean = false,
@@ -83,6 +95,7 @@ data class TubeForgeUiState(
 class TubeForgeViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LocalStorageStore(application)
     private val engine = LocalTubeForgeEngine(application, store)
+    private val appUpdater = AppUpdateManager(application)
     private val activeJobCoroutines = mutableMapOf<String, Job>()
     private var pendingSharedUrl: String? = null
 
@@ -127,6 +140,8 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                             _messages.tryEmit("yt-dlp updated to ${updatedHealth.ytDlpVersion ?: "latest"}")
                         }
                     }
+                    // Silently check GitHub Releases for a newer APK version
+                    checkForAppUpdates(silent = true)
                 }
                 .onFailure { exc ->
                     _state.update {
@@ -152,6 +167,88 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     _messages.tryEmit("Update failed: ${exc.message}")
                 }
         }
+    }
+
+    fun checkForAppUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) _state.update { it.copy(isCheckingAppUpdate = true) }
+            runCatching { appUpdater.checkForUpdate() }
+                .onSuccess { info ->
+                    _state.update {
+                        it.copy(
+                            isCheckingAppUpdate = false,
+                            availableAppUpdate = if (info.updateAvailable) info else null,
+                        )
+                    }
+                    if (!silent) {
+                        if (info.updateAvailable) {
+                            _messages.tryEmit("Update v${info.latestVersion} is available!")
+                        } else {
+                            _messages.tryEmit("You're on the latest version (v${info.currentVersion}).")
+                        }
+                    }
+                }
+                .onFailure { exc ->
+                    _state.update { it.copy(isCheckingAppUpdate = false) }
+                    if (!silent) {
+                        _messages.tryEmit("Update check failed: ${exc.message}")
+                    }
+                }
+        }
+    }
+
+    fun downloadAndInstallAppUpdate() {
+        val update = _state.value.availableAppUpdate ?: return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    isDownloadingAppUpdate = true,
+                    appUpdateProgress = 0f,
+                    appUpdateStatus = "Starting download...",
+                )
+            }
+            runCatching {
+                appUpdater.downloadApk(update) { progress, status ->
+                    _state.update { it.copy(appUpdateProgress = progress, appUpdateStatus = status) }
+                }
+            }.onSuccess { apkFile ->
+                _state.update {
+                    it.copy(
+                        isDownloadingAppUpdate = false,
+                        appUpdateProgress = 1f,
+                        appUpdateStatus = "Ready to install v${update.latestVersion}",
+                        pendingInstallApk = apkFile,
+                    )
+                }
+                installPendingApk()
+            }.onFailure { exc ->
+                _state.update {
+                    it.copy(
+                        isDownloadingAppUpdate = false,
+                        appUpdateProgress = 0f,
+                        appUpdateStatus = "",
+                    )
+                }
+                _messages.tryEmit("App update failed: ${exc.message}")
+            }
+        }
+    }
+
+    fun installPendingApk() {
+        val apkFile = _state.value.pendingInstallApk ?: return
+        if (!apkFile.isFile) {
+            _state.update { it.copy(pendingInstallApk = null) }
+            _messages.tryEmit("Downloaded APK was removed. Please download it again.")
+            return
+        }
+        if (!appUpdater.canInstallUnknownApps()) {
+            _messages.tryEmit("Allow 'Install unknown apps' for TubeForge Studio, then tap Install APK.")
+            runCatching { appUpdater.openUnknownAppsSettings() }
+                .onFailure { exc -> _messages.tryEmit("Open Settings manually: ${exc.message}") }
+            return
+        }
+        runCatching { appUpdater.installApk(apkFile) }
+            .onFailure { exc -> _messages.tryEmit("Could not launch installer: ${exc.message}") }
     }
 
     fun clearTemporaryCache() {

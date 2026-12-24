@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
@@ -23,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -47,6 +50,9 @@ fun SettingsScreen(
     state: TubeForgeUiState,
     onRetryInit: () -> Unit,
     onUpdateYtDlp: () -> Unit,
+    onCheckAppUpdate: () -> Unit,
+    onDownloadAppUpdate: () -> Unit,
+    onInstallPendingApk: () -> Unit,
     onClearTempCache: () -> Unit,
 ) {
     val health = state.health
@@ -58,6 +64,91 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { Spacer(Modifier.height(4.dp)) }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = StudioCard),
+                border = BorderStroke(1.dp, if (state.availableAppUpdate != null) StudioSuccess else StudioBorder),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("App Updates (GitHub Releases)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(text = "Installed v${state.appVersion}", tint = StudioAccent)
+                        state.availableAppUpdate?.let { upd ->
+                            StatusPill(text = "New: v${upd.latestVersion}", tint = StudioSuccess)
+                            upd.assetSizeBytes?.let { sz ->
+                                StatusPill(text = formatBytes(sz), tint = StudioMuted)
+                            }
+                        }
+                    }
+
+                    state.availableAppUpdate?.let { upd ->
+                        if (upd.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = upd.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioMuted,
+                                maxLines = 5,
+                            )
+                        }
+                    }
+
+                    if (state.isDownloadingAppUpdate) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                state.appUpdateStatus.ifBlank { "Downloading update..." },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioAccent,
+                            )
+                            LinearProgressIndicator(
+                                progress = { state.appUpdateProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else if (state.pendingInstallApk != null) {
+                        Button(
+                            onClick = onInstallPendingApk,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.InstallMobile, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Install Downloaded APK (v${state.availableAppUpdate?.latestVersion ?: "new"})")
+                        }
+                    } else if (state.availableAppUpdate != null) {
+                        Button(
+                            onClick = onDownloadAppUpdate,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Download & Install v${state.availableAppUpdate.latestVersion}")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onCheckAppUpdate,
+                        enabled = !state.isCheckingAppUpdate && !state.isDownloadingAppUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state.isCheckingAppUpdate) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Checking GitHub...")
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Check for App Updates")
+                        }
+                    }
+                    Text(
+                        "Downloads directly from GitHub Releases and verifies SHA-256 checksums before installing.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioMuted,
+                    )
+                }
+            }
+        }
 
         item {
             Card(

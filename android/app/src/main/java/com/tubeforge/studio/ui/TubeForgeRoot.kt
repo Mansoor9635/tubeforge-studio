@@ -1,5 +1,6 @@
 package com.tubeforge.studio.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -84,6 +85,14 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                                 else -> StudioDanger
                             },
                         )
+                        state.availableAppUpdate?.let { update ->
+                            Box(modifier = Modifier.clickable { viewModel.selectTab(AppTab.SETTINGS) }) {
+                                StatusPill(
+                                    text = "Update v${update.latestVersion}",
+                                    tint = StudioSuccess,
+                                )
+                            }
+                        }
                     }
                 },
             )
@@ -174,6 +183,9 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                     state = state,
                     onRetryInit = viewModel::initializeEngine,
                     onUpdateYtDlp = viewModel::updateYtDlpEngine,
+                    onCheckAppUpdate = { viewModel.checkForAppUpdates(silent = false) },
+                    onDownloadAppUpdate = viewModel::downloadAndInstallAppUpdate,
+                    onInstallPendingApk = viewModel::installPendingApk,
                     onClearTempCache = viewModel::clearTemporaryCache,
                 )
             }
