@@ -13,6 +13,7 @@ A local-first desktop, web, and Android application for downloading YouTube vide
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-latest-red?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-bundled-green?logo=ffmpeg&logoColor=white)](https://ffmpeg.org)
+[![Android](https://img.shields.io/badge/Android-Kotlin_%7C_Compose-3DDC84?logo=android&logoColor=white)](android/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -27,14 +28,18 @@ A local-first desktop, web, and Android application for downloading YouTube vide
 - [System Requirements](#system-requirements)
 - [Installation](#installation)
   - [Option A — Windows Installer (.exe)](#option-a--windows-installer-exe--no-python-or-ffmpeg-required)
-  - [Option B — Run from Source](#option-b--run-from-source-windows--macos--linux)
-  - [Option C — Deploy via Docker / Railway](#option-c--deploy-via-docker--railway)
-- [Building the Windows Installer from Source](#building-the-windows-installer-from-source)
+  - [Option B — Android App (.apk) & PWA](#option-b--android-app-apk--pwa)
+  - [Option C — Run from Source](#option-c--run-from-source-windows--macos--linux)
+  - [Option D — Deploy via Docker / Railway](#option-d--deploy-via-docker--railway)
+- [Building from Source](#building-from-source)
+  - [Windows Installer (.exe)](#windows-installer-exe)
+  - [Android APK (.apk)](#android-apk-apk)
 - [Quick Start](#quick-start)
 - [User Manual](#user-manual)
-  - [YouTube Downloader Tab](#-youtube-downloader-tab)
+  - [YouTube & Instagram Tab](#-youtube--instagram-tab)
   - [Media Converter Tab](#-media-converter-tab)
   - [Queue & Library Tab](#-queue--library-tab)
+  - [Android App Guide](#-android-app-guide)
 - [Configuration](#configuration)
 - [Project Structure](#project-structure)
 - [API Reference](#api-reference)
@@ -47,20 +52,21 @@ A local-first desktop, web, and Android application for downloading YouTube vide
 
 ## About the Project
 
-TubeForge Studio pairs two battle-tested open-source engines — **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** for YouTube extraction and **[FFmpeg](https://ffmpeg.org)** for media transcoding — behind a clean, modern FastAPI web UI and native Windows desktop wrapper.
+TubeForge Studio pairs two battle-tested open-source engines — **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** for YouTube/Instagram media extraction and **[FFmpeg](https://ffmpeg.org)** for transcoding — behind a unified FastAPI backend, modern web UI, native Windows desktop wrapper, and native Kotlin/Jetpack Compose Android client.
 
 Use it in whichever mode fits your workflow:
 - **Windows Desktop App (`TubeForgeStudioSetup.exe`):** One-click Windows installer bundling Python, FastAPI, `yt-dlp`, FFmpeg, and an Edge WebView2 native window — zero developer setup required.
+- **Android App (`TubeForgeStudio-v1.1.0.apk`) & PWA:** Native Kotlin + Jetpack Compose Material 3 client with Share-Sheet support and `DownloadManager` saving to `Downloads/TubeForgeStudio`, connecting to your PC over Wi-Fi or a hosted TubeForge Studio server. Also installable directly as a Chrome PWA.
 - **Local Web App (`run.py`):** Self-hosted browser workbench on `http://127.0.0.1:8000` (or LAN).
 - **Containerized Web Service (`Dockerfile` / `railway.toml`):** Ready to deploy on Docker or Railway.
 
 It is built for:
 - **Content creators & editors** transcoding, downscaling, muting, or trimming clips into editing-ready formats
-- **Students & researchers** archiving lectures and tutorials for offline viewing
+- **Students & researchers** archiving lectures, reels, and tutorials for offline viewing
 - **Audio enthusiasts** extracting MP3, M4A, WAV, FLAC, OGG, or Opus tracks
-- **Privacy-conscious users** who want 100% local processing rather than third-party downloader websites
+- **Privacy-conscious users** who want local processing rather than ad-heavy third-party downloader websites
 
-> **Legal Notice:** TubeForge Studio is intended for personal, educational, and legally authorized use only. Always respect YouTube's Terms of Service and applicable copyright laws, and download only content you own or have explicit permission to use.
+> **Legal Notice:** TubeForge Studio is intended for personal, educational, and legally authorized use only. Always respect YouTube's and Instagram's Terms of Service and applicable copyright laws, and download only content you own or have explicit permission to use. Only publicly accessible Instagram posts and reels are supported — private/login-gated content is never bypassed.
 
 ---
 
@@ -68,18 +74,17 @@ It is built for:
 
 | Feature | Details |
 |---|---|
-| **Windows Setup Installer** | Standalone `TubeForgeStudioSetup.exe` with bundled runtime, shortcuts, and standard Windows uninstaller |
-| **Android App + PWA** | Native Kotlin/Jetpack Compose Android project (`android/`) with Share-Sheet support & `DownloadManager`, plus Chrome PWA manifest |
-| **Instagram Downloads** | Public Instagram posts (`/p/`), reels (`/reel/`), TV (`/tv/`), photo posts (OpenGraph fallback), and multi-slide carousels (bundled as `.zip`) |
-| **YouTube Inspector** | Preview thumbnail, duration, channel, view count, and available stream resolutions before downloading |
-| **High-Quality Download** | Single-video download up to 4K (2160p) or audio-only extraction via `yt-dlp` (`noplaylist=True`) |
-| **13 Output Formats** | MP4 (H.264), MP4 (HEVC), MKV, WebM, MOV, AVI, Animated GIF, MP3, M4A, WAV, FLAC, OGG, Opus |
+| **Windows Setup Installer** | Standalone `TubeForgeStudioSetup.exe` (`58.54 MB`) with bundled runtime, shortcuts, and standard Windows uninstaller |
+| **Native Android App + PWA** | Kotlin/Jetpack Compose Material 3 client (`TubeForgeStudio-v1.1.0.apk`, `17.34 MB`) with Share-Sheet receiver, SSE progress, and `DownloadManager`, plus Chrome PWA manifest |
+| **YouTube Inspector & Downloader** | Preview thumbnail, duration, channel, view count, and stream resolutions up to 4K (2160p) or audio-only extraction (`noplaylist=True`) |
+| **Instagram Downloads** | Public Instagram posts (`/p/`), reels (`/reel/`, `/reels/`), TV (`/tv/`), photo posts (OpenGraph fallback), and multi-slide carousels (packaged as `.zip`) |
+| **13 Output Formats** | MP4 (H.264), MP4 (HEVC), MKV, WebM, MOV, AVI, Animated GIF, MP3, M4A, WAV, FLAC, OGG, Opus — plus `Original` native output for Instagram |
 | **Clip Trimming** | Optional start/end timestamps (`MM:SS`, `HH:MM:SS`, or seconds) for both downloads and conversions |
 | **Drag-and-Drop Converter** | Upload any local video or audio file (up to 2 GB default) or convert files already in your library |
 | **Media Stream Inspector** | Displays container duration, resolution, FPS, video/audio codecs, sample rate, channels, and bitrate |
-| **Live Progress & Cancel** | Real-time progress bars, speed, and ETA streamed via Server-Sent Events (SSE), with mid-flight cancellation |
+| **Live Progress & Cancel** | Real-time progress bars, speed, and ETA streamed via Server-Sent Events (SSE), with polling fallback and mid-flight cancellation |
 | **Managed Media Library** | Filterable local library (`All`, `Downloads`, `Converted`, `Uploads`) with direct save, convert, and delete |
-| **Input & Safety Guards** | Strict YouTube URL allowlist, filename sanitization, path-traversal protection, and stream compatibility checks |
+| **Input & Safety Guards** | Strict YouTube/Instagram URL allowlists, HTTPS Meta CDN host checks, filename sanitization, path-traversal protection, and stream compatibility checks |
 
 ---
 
@@ -113,17 +118,19 @@ It is built for:
 | **OGG (Vorbis)** | `libvorbis` | Open-source Vorbis audio |
 | **Opus** | `libopus` | High-efficiency modern streaming/voice audio |
 
+> **Instagram Photo & Carousel Outputs:** Single public photos keep their native image format (`.jpg` / `.png` / `.webp`), and multi-slide carousels are bundled into a single `.zip` archive. Image and ZIP files are protected from being sent to FFmpeg video/audio conversion.
+
 ---
 
 ## System Requirements
 
-| Component | Windows Installer (`.exe`) | Running from Source |
-|---|---|---|
-| **OS** | Windows 10 / 11 (x64) | Windows 10+, macOS 12+, Linux (Ubuntu 20.04+) |
-| **Python** | Bundled (no install needed) | Python 3.10+ (tested on 3.14) |
-| **FFmpeg** | Bundled (no install needed) | Auto-bundled via `imageio-ffmpeg` or system `PATH` |
-| **RAM / Disk** | 2 GB RAM, ~200 MB installed | 2 GB RAM, ~500 MB venv + workspace storage |
-| **Browser / WebView** | Built-in Microsoft Edge WebView2 (fallback to browser) | Chrome 90+, Edge 90+, Firefox 88+, Safari 15+ |
+| Component | Windows Installer (`.exe`) | Android App (`.apk`) | Running from Source |
+|---|---|---|---|
+| **OS** | Windows 10 / 11 (x64) | Android 8.0+ (`minSdk 26`, `targetSdk 35`) | Windows 10+, macOS 12+, Linux (Ubuntu 20.04+) |
+| **Python / Backend** | Bundled (no install needed) | Connects to a TubeForge Studio server (PC/LAN/Railway) | Python 3.10+ (tested on 3.14) |
+| **FFmpeg** | Bundled (no install needed) | Runs on the connected backend server | Auto-bundled via `imageio-ffmpeg` or system `PATH` |
+| **RAM / Disk** | 2 GB RAM, ~200 MB installed | ~17.3 MB APK + downloaded media | 2 GB RAM, ~500 MB venv + workspace storage |
+| **UI Runtime** | Microsoft Edge WebView2 (fallback to browser) | Native Jetpack Compose (Material 3) | Chrome 90+, Edge 90+, Firefox 88+, Safari 15+ |
 
 ---
 
@@ -131,15 +138,35 @@ It is built for:
 
 ### Option A — Windows Installer (`.exe`) — No Python or FFmpeg Required
 
-1. Download **`TubeForgeStudioSetup.exe`** from [GitHub Releases v1.1.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.1.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudioSetup.exe)).
+1. Download **`TubeForgeStudioSetup.exe`** (`58.54 MB`) from [GitHub Releases v1.1.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.1.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudioSetup.exe)).
+   - SHA-256: `d4aedb1039d95e3a97ebd9db83f2c2fe2c1411a6fac2257efb7b81d855762d2a`
 2. Run `TubeForgeStudioSetup.exe` and follow the setup wizard (supports per-user install without admin rights or system-wide install with UAC, optional Desktop icon, and Start Menu shortcuts).
-3. Launch **TubeForge Studio** — it opens in a dedicated desktop window with all dependencies bundled.
+3. Launch **TubeForge Studio** — it opens in a dedicated desktop window with Python, `yt-dlp`, `httpx`, and FFmpeg built in.
 
-> Downloaded/converted files and app logs for the installed Windows app are stored in `%LOCALAPPDATA%\TubeForgeStudio\data` and `%LOCALAPPDATA%\TubeForgeStudio\logs\desktop.log`.
+> Downloaded/converted files and logs for the installed Windows app are stored in `%LOCALAPPDATA%\TubeForgeStudio\data` and `%LOCALAPPDATA%\TubeForgeStudio\logs\desktop.log`.
 
 ---
 
-### Option B — Run from Source (Windows / macOS / Linux)
+### Option B — Android App (`.apk`) & PWA
+
+#### Native Android APK
+1. Download **`TubeForgeStudio-v1.1.0.apk`** (`17.34 MB`) from [GitHub Releases v1.1.0](https://github.com/Mansoor9635/tubeforge-studio/releases/tag/v1.1.0) ([direct download](https://github.com/Mansoor9635/tubeforge-studio/releases/download/v1.1.0/TubeForgeStudio-v1.1.0.apk)).
+   - SHA-256: `f5fe90a0064f396818a699b279f531ae82dd2254db7fa391e46cee40bd04cca9`
+   - Note: `v1.1.0` APK is debug-signed (`com.tubeforge.studio`, `minSdk 26`, `targetSdk 35`). Allow **Install unknown apps** when prompted by Android.
+2. Start TubeForge Studio on your PC over Wi-Fi (or use your deployed Railway HTTPS URL):
+   ```powershell
+   $env:YTMS_HOST = "0.0.0.0"
+   $env:YTMS_PORT = "8000"
+   .\.venv\Scripts\python.exe run.py
+   ```
+3. Open **TubeForge Studio → Settings**, enter your server URL (e.g. `http://192.168.1.100:8000` on Wi-Fi, `http://10.0.2.2:8000` on Android Emulator, or `https://your-app.up.railway.app`), and tap **Save & Test Connection**.
+
+#### Chrome PWA (No APK Needed)
+Open your running TubeForge Studio URL in **Chrome for Android**, tap the menu (`⋮`), and select **Install app / Add to Home screen**.
+
+---
+
+### Option C — Run from Source (Windows / macOS / Linux)
 
 #### 1. Clone the Repository
 
@@ -191,7 +218,7 @@ pip install -r requirements-desktop.txt
 
 ---
 
-### Option C — Deploy via Docker / Railway
+### Option D — Deploy via Docker / Railway
 
 The repository includes a multi-stage [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), and [railway.toml](railway.toml) with system `ffmpeg` installed.
 
@@ -201,11 +228,13 @@ docker build -t tubeforge-studio .
 docker run -p 8000:8000 tubeforge-studio
 ```
 
-On **Railway**, connect the GitHub repository — Railway detects `Dockerfile` and `railway.toml`, injects `PORT`, health-checks `/api/health`, and exposes a public HTTPS URL automatically.
+On **Railway**, connect the GitHub repository — Railway detects `Dockerfile` and `railway.toml`, injects `PORT`, health-checks `/api/health`, and exposes a public HTTPS URL automatically (which you can also enter into the Android app's **Settings** tab).
 
 ---
 
-## Building the Windows Installer from Source
+## Building from Source
+
+### Windows Installer (`.exe`)
 
 Prerequisites on Windows:
 1. Install desktop dependencies: `pip install -r requirements-desktop.txt`
@@ -218,49 +247,71 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 ```
 
 This generates:
-- `assets/tubeforge.ico` (multi-resolution Windows icon)
+- `assets/tubeforge.ico`, `static/icon-192.png`, `static/icon-512.png`, and `android/app/src/main/res/mipmap-*/ic_launcher.png`
 - `dist/TubeForgeStudio/TubeForgeStudio.exe` (PyInstaller `--onedir` standalone bundle)
 - `dist/installer/TubeForgeStudioSetup.exe` (Inno Setup 6 installer)
+
+### Android APK (`.apk`)
+
+The `android/` project includes a committed **Gradle `8.10.2` wrapper** (`gradlew` / `gradlew.bat`).
+
+- **Android Studio:** Open `android/` in Android Studio (Ladybug or newer), let Gradle sync (AGP `8.7.3`, Kotlin `2.0.21`, `compileSdk 35`, JDK `17`), then run **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+- **Command line (Windows):**
+  ```powershell
+  $env:JAVA_HOME = "C:\path\to\jdk-17"
+  $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+  cd android
+  .\gradlew.bat assembleDebug
+  ```
+  The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. See [android/README.md](android/README.md) for more details.
 
 ---
 
 ## Quick Start
 
-1. Open **TubeForge Studio** (desktop window or `http://127.0.0.1:8000`).
-2. Paste a YouTube URL and click **Inspect Video** to preview metadata and resolutions.
-3. Select **Video + Audio** or **Audio Only**, pick your target format (e.g. `MP4` or `MP3`), and click **Start Download & Convert**.
-4. Monitor live progress in **Recent Activity**, then click **Save File** when finished (or click **Convert** to transcode it further).
+1. Open **TubeForge Studio** (Windows app, Android app, or `http://127.0.0.1:8000`).
+2. Paste a **YouTube** or public **Instagram** URL and click **Inspect Link** to preview metadata, resolutions, or carousel slide count.
+3. Choose **Video + Audio** (`Video / Post` on Android) or **Audio Only**, select your target format (e.g. `Original`, `MP4`, or `MP3`), and click **Start Download & Convert**.
+4. Monitor live progress in **Recent Activity**, then click **Save File** when finished (or click **Convert** on video/audio outputs to transcode further).
 
 ---
 
 ## User Manual
 
-### 🎬 YouTube Downloader Tab
+### 🎬 YouTube & Instagram Tab
 
 #### Step 1 — Paste and Inspect
 
-1. Paste a supported YouTube URL into the URL input (or click **Paste** to fill from your clipboard):
-   - `https://www.youtube.com/watch?v=VIDEO_ID`
-   - `https://youtu.be/VIDEO_ID`
-   - `https://www.youtube.com/shorts/VIDEO_ID`
-   - `https://music.youtube.com/watch?v=VIDEO_ID`
-2. Click **Inspect Video** to load the thumbnail, duration badge, title, channel, view count, and available resolution tiers.
+Paste a supported link (or click **Paste** to fill from your clipboard). TubeForge Studio automatically detects the platform and displays a **YouTube Detected** or **Instagram Detected** badge:
+
+- **YouTube:**
+  - `https://www.youtube.com/watch?v=VIDEO_ID`
+  - `https://youtu.be/VIDEO_ID`
+  - `https://www.youtube.com/shorts/VIDEO_ID`
+  - `https://music.youtube.com/watch?v=VIDEO_ID`
+- **Instagram (public posts only):**
+  - `https://www.instagram.com/p/POST_CODE/` (photos, videos, and multi-slide carousels)
+  - `https://www.instagram.com/reel/REEL_CODE/` (and `/reels/...`)
+  - `https://www.instagram.com/tv/VIDEO_CODE/`
+  - `https://www.instagram.com/<username>/p|reel|tv/CODE/` and `instagr.am/...`
+
+Click **Inspect Link** to preview the thumbnail, duration / `Photo` / slide count badge, title, creator, views/likes, and available quality tiers.
 
 #### Step 2 — Configure Output
 
 | Setting | Description |
 |---|---|
-| **Mode** | `Video + Audio` downloads and merges video/audio streams; `Audio Only` extracts and encodes only the audio track. |
-| **Max Video Resolution** | Caps resolution (`Best Available`, `2160p`, `1440p`, `1080p`, `720p`, `480p`, `360p`). Automatically updated from inspected formats. |
-| **Target Format** | Output container/codec (updates automatically when switching between Video and Audio modes). |
+| **Mode** | `Video + Audio` downloads and merges streams (or keeps native photo/carousel); `Audio Only` extracts and encodes only the audio track. |
+| **Max Video Resolution** | Caps resolution (`Best Available`, `2160p`, `1440p`, `1080p`, `720p`, `480p`, `360p`). Automatically updated from inspected formats and hidden for Instagram photos/carousels. |
+| **Target Format** | Output container/codec. For Instagram, an **`Original (Keep Native Photo / Video / ZIP)`** option is provided; carousels always download as a `.zip` containing every slide. |
 | **Encoding Quality** | `High Quality`, `Balanced`, or `Compact (Smaller)` CRF preset when transcoding video. |
-| **Audio Bitrate** | `320 kbps`, `256 kbps`, `192 kbps`, `128 kbps`, or `96 kbps` (hidden for lossless WAV/FLAC and GIF). |
+| **Audio Bitrate** | `320 kbps`, `256 kbps`, `192 kbps`, `128 kbps`, or `96 kbps` (hidden for `Original`, lossless WAV/FLAC, and GIF). |
 | **Trim Start / Trim End** | Optional clip range in `MM:SS`, `HH:MM:SS`, or seconds (e.g. `00:30` to `02:15`). |
 | **Transcode to H.264 / AAC** | Forces full H.264/AAC re-encoding for universal playback across older players and TVs. |
 
 #### Step 3 — Start Download
 
-Click **Start Download & Convert**. Progress, speed, and ETA appear live in **Recent Activity**. Once complete, click **Save File** to save it to your downloads folder, or **Convert** to send it to the Media Converter tab.
+Click **Start Download & Convert**. Progress, speed, and ETA appear live in **Recent Activity**. Once complete, click **Save File** to save it locally, or **Convert** (for video/audio files) to send it to the Media Converter tab.
 
 ---
 
@@ -269,7 +320,7 @@ Click **Start Download & Convert**. Progress, speed, and ETA appear live in **Re
 #### Step 1 — Select Source File
 
 - **Upload a local file:** Drag and drop onto the upload zone or click/press Enter to browse. Supported extensions: `.mp4`, `.mkv`, `.webm`, `.mov`, `.avi`, `.flv`, `.m4v`, `.wmv`, `.ts`, `.mp3`, `.m4a`, `.aac`, `.wav`, `.flac`, `.ogg`, `.opus`, `.wma` (2 GB default upload limit).
-- **Pick from Workspace Library:** Choose any previously uploaded, downloaded, or converted file from the dropdown.
+- **Pick from Workspace Library:** Choose any previously uploaded, downloaded, or converted video/audio file from the dropdown (non-convertible image and ZIP files are automatically excluded).
 
 #### Step 2 — Review Stream Inspector
 
@@ -285,8 +336,18 @@ Configure **Output Format**, **Target Resolution**, **Quality / Compression**, *
 
 ### 📚 Queue & Library Tab
 
-- **All Jobs:** View every download and conversion job, cancel running jobs (`Cancel`), download finished files (`Save File`), load outputs into the converter (`Convert`), or remove finished entries (`Dismiss`).
+- **All Jobs:** View every download and conversion job, cancel running jobs (`Cancel`), download finished files (`Save File`), load video/audio outputs into the converter (`Convert`), or remove finished entries (`Dismiss`).
 - **Media Library:** Browse all stored files with filter chips (**All**, **Downloads**, **Converted**, **Uploads**) to **Download**, **Convert**, or **Delete** files to reclaim disk space.
+
+---
+
+### 📱 Android App Guide
+
+The native Android app mirrors the full workbench in 4 bottom-navigation tabs:
+1. **Download:** Paste links or share directly from YouTube/Instagram (**Share → TubeForge Studio**) to auto-fill and inspect.
+2. **Convert:** Pick any video/audio file from Android storage, watch multipart upload progress, inspect streams, and convert.
+3. **Library:** Track active SSE jobs (with polling fallback), cancel/dismiss jobs, filter stored files, and tap **Save** to download straight to **`Downloads/TubeForgeStudio`** via Android `DownloadManager`.
+4. **Settings:** Configure and test your backend **Server Base URL** (persisted via DataStore).
 
 ---
 
@@ -294,7 +355,7 @@ Configure **Output Format**, **Target Resolution**, **Quality / Compression**, *
 
 | Variable | Default | Description |
 |---|---|---|
-| `YTMS_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in Docker / LAN). |
+| `YTMS_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in Docker / LAN for Android phone access). |
 | `YTMS_PORT` | `PORT` or `8000` (web) / `8765` (desktop) | Server port (`YTMS_PORT` overrides `PORT`). |
 | `YTMS_DATA_DIR` | `./data` (source) / `%LOCALAPPDATA%\TubeForgeStudio\data` (frozen `.exe`) | Base directory for `uploads/`, `downloads/`, `converted/`, and `state.json`. |
 | `YTMS_FFMPEG_PATH` | auto-detect | Explicit path to an `ffmpeg` binary (overrides bundled/PATH FFmpeg). |
@@ -309,27 +370,43 @@ tubeforge-studio/
 ├── app/
 │   ├── __init__.py
 │   ├── config.py                # Conversion profiles, frozen/dev path resolution, FFmpeg discovery
+│   ├── instagram_engine.py      # yt-dlp + public OpenGraph Instagram post/reel/carousel engine
 │   ├── job_manager.py           # Thread-safe job queue, file registry, cancellation, SSE events
-│   ├── main.py                  # FastAPI app factory and REST/SSE endpoints
+│   ├── main.py                  # FastAPI app factory, CORS, PWA manifest, and REST/SSE endpoints
 │   ├── media_engine.py          # FFmpeg probe, command builder, and progress parser
 │   ├── models.py                # Pydantic request/response schemas
-│   ├── validators.py            # YouTube URL allowlist, timestamp parsing, filename sanitization
+│   ├── validators.py            # YouTube/Instagram URL allowlists, CDN checks, timestamps, filenames
 │   └── youtube_engine.py        # yt-dlp metadata inspection and download orchestration
+├── android/                     # Native Kotlin + Jetpack Compose Android project
+│   ├── app/src/main/
+│   │   ├── AndroidManifest.xml  # Permissions, Share Sheet intent filter, cleartext LAN config
+│   │   ├── java/com/tubeforge/studio/
+│   │   │   ├── MainActivity.kt & TubeForgeApp.kt
+│   │   │   ├── data/            # Models, TubeForgeApi (OkHttp/SSE), ServerPreferences, DownloadHelper
+│   │   │   └── ui/              # TubeForgeRoot, ViewModel, Theme, Components, and 4 screens
+│   │   └── res/                 # Launcher mipmaps, strings, themes, network_security_config.xml
+│   ├── gradle/                  # Version catalog (libs.versions.toml) & Gradle 8.10.2 wrapper
+│   ├── gradlew & gradlew.bat    # Gradle wrapper scripts
+│   ├── build.gradle.kts & settings.gradle.kts
+│   └── README.md                # Android build & LAN setup guide
 ├── assets/
 │   └── tubeforge.ico            # Multi-size Windows application icon
 ├── installer/
-│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script
+│   └── TubeForgeStudio.iss      # Inno Setup 6 Windows installer script (v1.1.0)
 ├── scripts/
 │   ├── build_windows.ps1        # Builds TubeForgeStudio.exe and TubeForgeStudioSetup.exe
-│   └── generate_assets.py       # Generates assets/tubeforge.ico using Pillow
+│   └── generate_assets.py       # Generates Windows .ico, PWA icons, and Android mipmaps
 ├── static/
 │   ├── index.html               # Accessible 3-tab web interface
 │   ├── styles.css               # Dark studio theme stylesheet
-│   └── app.js                   # Modular ES client (SSE streaming, uploads, form logic)
+│   ├── app.js                   # Modular ES client (auto-detection, SSE streaming, uploads)
+│   ├── manifest.json            # PWA web app manifest
+│   └── icon-192.png / icon-512.png
 ├── tests/
-│   ├── test_validators.py       # Unit tests for URLs, timestamps, and filenames
+│   ├── test_validators.py       # Unit tests for YouTube URLs, timestamps, and filenames
 │   ├── test_media_engine.py     # Integration tests using real FFmpeg probing & conversions
-│   └── test_api.py              # FastAPI TestClient end-to-end tests (with mocked yt-dlp)
+│   ├── test_api.py              # FastAPI TestClient end-to-end tests (with mocked yt-dlp)
+│   └── test_instagram.py        # Instagram validation, CDN allowlist, reel/photo/carousel & PWA tests
 ├── desktop.py                   # Windows desktop entry point (Edge WebView2 + fallback UI)
 ├── run.py                       # Web server entry point
 ├── TubeForgeStudio.spec         # PyInstaller build specification
@@ -345,16 +422,21 @@ tubeforge-studio/
 
 ## API Reference
 
-Interactive Swagger docs are available at `http://127.0.0.1:8000/docs` when running the web server.
+Interactive Swagger docs are available at `http://127.0.0.1:8000/docs` when running the web server. CORS is enabled so mobile and LAN clients can connect directly.
 
 | Method | Endpoint | Description |
 |---|---|---|
+| `GET` | `/manifest.json` | Progressive Web App manifest |
 | `GET` | `/api/health` | Toolchain availability (`yt-dlp`, `ffmpeg`) and supported conversion profiles |
+| `POST` | `/api/media/inspect` | Auto-detect and inspect a YouTube or public Instagram URL |
+| `POST` | `/api/media/download` | Auto-detect and queue a YouTube or Instagram download job |
 | `POST` | `/api/youtube/inspect` | Inspect YouTube video metadata and resolution tiers |
 | `POST` | `/api/youtube/download` | Queue a YouTube download & optional conversion job |
+| `POST` | `/api/instagram/inspect` | Inspect a public Instagram post, reel, TV video, or carousel |
+| `POST` | `/api/instagram/download` | Queue an Instagram download (photos, videos, or carousel `.zip`) |
 | `POST` | `/api/media/upload` | Upload a local media file and probe its streams |
 | `GET` | `/api/media/files` | List stored workspace files |
-| `GET` | `/api/media/files/{id}/probe` | Return cached or freshly probed stream metadata |
+| `GET` | `/api/media/files/{id}/probe` | Return cached or freshly probed stream metadata (video/audio only) |
 | `GET` | `/api/media/files/{id}/download` | Download a stored media file |
 | `DELETE` | `/api/media/files/{id}` | Delete a stored media file |
 | `POST` | `/api/media/convert` | Queue a media conversion job |
@@ -369,22 +451,25 @@ Interactive Swagger docs are available at `http://127.0.0.1:8000/docs` when runn
 ## Running Tests
 
 ```powershell
-# Run all 25 automated tests
+# Run all 45 automated tests
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Test coverage across the 3 test modules:
-- [tests/test_validators.py](tests/test_validators.py): URL validation, timestamp parsing, trim-range checks, and Windows filename sanitization.
+Test coverage across the 4 test modules:
+- [tests/test_validators.py](tests/test_validators.py): YouTube URL validation, timestamp parsing, trim-range checks, and Windows filename sanitization.
 - [tests/test_media_engine.py](tests/test_media_engine.py): Real FFmpeg stream probing and conversions (synthetic MP4 -> MP3, WAV, trimmed/downscaled muted MP4, and animated GIF).
 - [tests/test_api.py](tests/test_api.py): FastAPI `TestClient` tests for `/`, `/api/health`, upload/probe, real FFmpeg conversion + SSE event streaming + download/delete, invalid conversion guards, and YouTube inspect/download (using mocked `yt_dlp.YoutubeDL`).
+- [tests/test_instagram.py](tests/test_instagram.py): Instagram URL validation, Meta CDN host allowlist, PWA manifest & icons, mocked reel -> real FFmpeg MP3 conversion, OpenGraph photo fallback + convert guardrail, multi-slide carousel `.zip` bundling, and private-post error handling.
 
 ---
 
 ## Troubleshooting
 
 - **"FFmpeg: missing" in status bar:** Reinstall `imageio-ffmpeg` (`pip install -U imageio-ffmpeg`) or install FFmpeg from https://ffmpeg.org/download.html and set `YTMS_FFMPEG_PATH` to `ffmpeg.exe`.
-- **YouTube download errors (`HTTP 403` / extractor errors):** YouTube periodically updates its player API; update `yt-dlp` via `pip install -U yt-dlp` (or download a newer release of the Windows installer).
-- **Windows SmartScreen warning on `TubeForgeStudioSetup.exe`:** Unsigned personal builds trigger Windows SmartScreen on first launch. Click **More info → Run anyway** if downloading from GitHub Releases.
+- **Instagram post fails with "private, unavailable, or requires login":** Only publicly accessible Instagram posts and reels are supported; private accounts and login-gated posts cannot be downloaded.
+- **YouTube/Instagram `HTTP 403` or `429` rate-limit errors:** Wait briefly and retry, or update `yt-dlp` via `pip install -U yt-dlp` (or grab the latest Windows release).
+- **Android app says "Offline" / cannot reach PC:** Make sure the server is started with `YTMS_HOST=0.0.0.0`, your phone and PC are on the same Wi-Fi network, and Windows Firewall allows inbound connections on your chosen port (default `8000`). Use `http://10.0.2.2:8000` only inside the Android Emulator.
+- **Windows SmartScreen warning on `TubeForgeStudioSetup.exe`:** Unsigned personal builds trigger SmartScreen on first launch. Click **More info → Run anyway** if downloading from GitHub Releases.
 - **Desktop app diagnostics:** Check `%LOCALAPPDATA%\TubeForgeStudio\logs\desktop.log` for startup or WebView2 logs.
 - **Port already in use:** Override with `YTMS_PORT=8080` before starting `run.py` or `TubeForgeStudio.exe`.
 
@@ -395,9 +480,14 @@ Test coverage across the 3 test modules:
 **Q: Where are my downloaded and converted files stored?**
 - **Installed Windows App (`.exe`):** `%LOCALAPPDATA%\TubeForgeStudio\data` (`uploads`, `downloads`, `converted`, `state.json`).
 - **Source / Web Server:** `./data` inside the project folder (or `YTMS_DATA_DIR` if set).
+- **Android App:** Saved outputs go to **`Downloads/TubeForgeStudio`** on your phone (server-side library lives on the connected backend host).
 
-**Q: Does this support YouTube playlists?**
-No — single video, Shorts, and Music track URLs are enforced (`noplaylist=True`) to avoid unintended multi-gigabyte downloads.
+**Q: Does the Android app run `yt-dlp` and FFmpeg locally on the phone?**
+No — the Android app is a native client that connects to your TubeForge Studio backend (your PC over Wi-Fi or a hosted Railway/Docker instance) to run heavy `yt-dlp` and FFmpeg processing, then saves finished files straight to your phone via `DownloadManager`.
+
+**Q: Does this support YouTube playlists or Instagram carousels?**
+- **YouTube:** Single video, Shorts, and Music track URLs only (`noplaylist=True`).
+- **Instagram:** Multi-slide carousels **are** supported and packaged into a single `.zip` file.
 
 **Q: What happens to running jobs if the app closes or restarts?**
 The registry in `state.json` persists finished files across restarts; any job that was mid-download or mid-conversion when the server stopped is marked `failed` (`"Server restarted before job completed."`).
@@ -410,6 +500,6 @@ Licensed under the [MIT License](LICENSE) © 2026 Mansoor9635.
 
 <div align="center">
 
-Built with [FastAPI](https://fastapi.tiangolo.com) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org) · [PyWebView](https://pywebview.flowrl.com)
+Built with [FastAPI](https://fastapi.tiangolo.com) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org) · [PyWebView](https://pywebview.flowrl.com) · [Jetpack Compose](https://developer.android.com/compose)
 
 </div>
