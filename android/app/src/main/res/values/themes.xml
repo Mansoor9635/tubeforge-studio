@@ -1,7 +1,24 @@
 <resources>
-    <style name="Theme.TubeForgeStudio" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF0B0F19</item>
-        <item name="android:statusBarColor">#FF0B0F19</item>
-        <item name="android:navigationBarColor">#FF111827</item>
+    <style name="Theme.TubeForgeStudio" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="Theme.TubeForgeStudio.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.TubeForgeStudio</item>
+    </style>
+
+    <style name="Theme.TubeForgeStudio.ShareSheet" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

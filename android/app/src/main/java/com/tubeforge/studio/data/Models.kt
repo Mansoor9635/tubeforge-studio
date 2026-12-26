@@ -149,9 +149,23 @@ data class JobRecord(
     @SerialName("source_size_bytes") val sourceSizeBytes: Long? = null,
     val thumbnail: String? = null,
     @SerialName("source_url") val sourceUrl: String? = null,
+    val mode: String = "video",
+    val quality: String = "1080",
+    @SerialName("audio_bitrate") val audioBitrate: String = "192k",
+    @SerialName("quality_preset") val qualityPreset: String = "balanced",
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @SerialName("reencode_compat") val reencodeCompat: Boolean = false,
+    val platform: String = "youtube",
 ) {
     val isTerminal: Boolean
         get() = status == "completed" || status == "failed" || status == "cancelled"
+
+    val isActive: Boolean
+        get() = status == "queued" || status == "inspecting" || status == "downloading" || status == "converting"
+
+    val isPaused: Boolean
+        get() = status == "paused"
 }
 
 @Serializable
@@ -186,11 +200,47 @@ data class WhatsAppStatusItem(
 )
 
 fun detectPlatform(url: String): String? {
-    val lower = url.trim().lowercase()
+    val trimmed = url.trim()
+    val lower = trimmed.lowercase()
     return when {
         "instagram.com" in lower || "instagr.am" in lower -> "instagram"
         "facebook.com" in lower || "fb.watch" in lower -> "facebook"
         "youtube.com" in lower || "youtu.be" in lower -> "youtube"
+        lower.startsWith("http://") || lower.startsWith("https://") -> {
+            val host = runCatching { java.net.URI(trimmed).host }.getOrNull()
+            if (!host.isNullOrBlank() && "." in host) "web" else null
+        }
         else -> null
     }
+}
+
+/** Rough human-readable file size estimate for a selected quality & mode. */
+fun MediaSourceInfo.estimatedBytesFor(quality: String, mode: String): Long? {
+    if (mode == "audio") {
+        val audioFmt = formats.firstOrNull { !it.hasVideo && it.hasAudio && it.filesize != null }
+        if (audioFmt?.filesize != null) return audioFmt.filesize
+        return duration?.let { (it * 24_000L).toLong() } // ~192 kbps
+    }
+    val targetH = quality.toIntOrNull()
+    val videoMatch = if (targetH != null) {
+        formats.filter { it.hasVideo && (it.height ?: 0) <= targetH && it.filesize != null }
+            .maxByOrNull { it.height ?: 0 }
+    } else {
+        formats.filter { it.hasVideo && it.filesize != null }.maxByOrNull { it.height ?: 0 }
+    }
+    val audioSize = formats.firstOrNull { !it.hasVideo && it.hasAudio && it.filesize != null }?.filesize ?: 0L
+    if (videoMatch?.filesize != null) {
+        return videoMatch.filesize + if (videoMatch.hasAudio) 0L else audioSize
+    }
+    val dur = duration ?: return null
+    val bytesPerSec = when (targetH) {
+        2160 -> 1_600_000L
+        1440 -> 900_000L
+        1080 -> 450_000L
+        720 -> 240_000L
+        480 -> 130_000L
+        360 -> 80_000L
+        else -> 400_000L
+    }
+    return (dur * bytesPerSec).toLong()
 }

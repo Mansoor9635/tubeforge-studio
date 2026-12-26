@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">TubeForge Studio</string>
+    <string name="app_name">TubeForge</string>
+    <string name="app_full_name">TubeForge Studio</string>
 </resources>

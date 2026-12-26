@@ -22,10 +22,12 @@ object DownloadHelper {
         sourceFile: File,
         displayName: String,
         mimeType: String,
+        subFolder: String = "TubeForgeStudio",
     ): String {
         if (!sourceFile.isFile) {
             throw IOException("Source file no longer exists on device.")
         }
+        val cleanFolder = subFolder.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "TubeForgeStudio" }
         val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]+"), "_").ifBlank { sourceFile.name }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -33,7 +35,7 @@ object DownloadHelper {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/TubeForgeStudio")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$cleanFolder")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -51,10 +53,10 @@ object DownloadHelper {
                 resolver.delete(uri, null, null)
                 throw e
             }
-            return "Downloads/TubeForgeStudio/$safeName"
+            return "Downloads/$cleanFolder/$safeName"
         } else {
             @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TubeForgeStudio")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), cleanFolder)
             dir.mkdirs()
             val dest = File(dir, safeName)
             sourceFile.inputStream().use { input ->

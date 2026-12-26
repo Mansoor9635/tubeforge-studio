@@ -63,11 +63,12 @@ class LocalStorageStore(context: Context) {
                 }
             }
             for (job in parsed.jobs) {
-                val fixed = if (!job.isTerminal) {
+                val fixed = if (!job.isTerminal && job.status != "paused") {
                     job.copy(
-                        status = "failed",
-                        stageLabel = "Interrupted",
-                        error = "App closed before job completed.",
+                        status = "paused",
+                        stageLabel = "Paused — tap Resume",
+                        speed = null,
+                        eta = null,
                     )
                 } else {
                     job
@@ -212,9 +213,26 @@ class LocalStorageStore(context: Context) {
         }
     }
 
+    fun jobTempDir(jobId: String): File =
+        File(downloadsDir, "_job_${jobId.replace(Regex("[^A-Za-z0-9_-]"), "")}").apply { mkdirs() }
+
+    fun clearJobTempDir(jobId: String) {
+        val dir = File(downloadsDir, "_job_${jobId.replace(Regex("[^A-Za-z0-9_-]"), "")}")
+        if (dir.exists()) dir.deleteRecursively()
+    }
+
     fun clearTempDirs() {
-        downloadsDir.listFiles()?.filter { it.isDirectory && it.name.startsWith("_tmp_") }?.forEach {
-            it.deleteRecursively()
+        downloadsDir.listFiles()?.forEach { f ->
+            if (!f.isDirectory) return@forEach
+            if (f.name.startsWith("_tmp_")) {
+                f.deleteRecursively()
+            } else if (f.name.startsWith("_job_")) {
+                val jid = f.name.removePrefix("_job_")
+                val job = synchronized(lock) { jobs[jid] }
+                if (job == null || job.isTerminal) {
+                    f.deleteRecursively()
+                }
+            }
         }
     }
 }

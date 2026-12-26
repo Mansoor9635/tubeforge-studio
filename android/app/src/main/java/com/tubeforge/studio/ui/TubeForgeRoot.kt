@@ -1,6 +1,13 @@
 package com.tubeforge.studio.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,66 +15,67 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Transform
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tubeforge.studio.TubeForgeApp
+import com.tubeforge.studio.engine.FriendlyErrorKind
+import com.tubeforge.studio.ui.components.LiquidTabBar
 import com.tubeforge.studio.ui.components.NavTabSpec
-import com.tubeforge.studio.ui.components.StatusPill
-import com.tubeforge.studio.ui.components.StudioBottomBar
-import com.tubeforge.studio.ui.screens.ConverterScreen
-import com.tubeforge.studio.ui.screens.DownloaderScreen
+import com.tubeforge.studio.ui.screens.ConverterSheetOverlay
+import com.tubeforge.studio.ui.screens.DownloadsScreen
 import com.tubeforge.studio.ui.screens.HomeScreen
 import com.tubeforge.studio.ui.screens.LibraryScreen
+import com.tubeforge.studio.ui.screens.MediaViewerScreen
+import com.tubeforge.studio.ui.screens.OnboardingScreen
+import com.tubeforge.studio.ui.screens.PreviewSheetOverlay
 import com.tubeforge.studio.ui.screens.SettingsScreen
 import com.tubeforge.studio.ui.screens.StatusSaverScreen
+import com.tubeforge.studio.ui.theme.LocalHazeState
+import com.tubeforge.studio.ui.theme.LocalReducedMotion
 import com.tubeforge.studio.ui.theme.LocalStudioColors
+import com.tubeforge.studio.ui.theme.StudioSpace
+import dev.chrisbanes.haze.HazeState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
     val c = LocalStudioColors.current
+    val reducedMotion = LocalReducedMotion.current
     val state by viewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val hazeState = remember { HazeState() }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as TubeForgeApp
+    val store = app.coordinator.store
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { /* User choice honored silently */ }
+
+    LaunchedEffect(state.requestNotifPermissionTrigger) {
+        if (state.requestNotifPermissionTrigger > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
@@ -75,193 +83,124 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
         }
     }
 
-    val activeJobsCount = state.jobs.count { !it.isTerminal }
+    if (!state.onboardingDone) {
+        OnboardingScreen(
+            isEngineReady = state.health?.ytDlpAvailable == true && state.health?.ffmpegAvailable == true,
+            onDone = viewModel::completeOnboarding,
+        )
+        return
+    }
+
+    // Predictive back handling across sheets & tabs
+    BackHandler(enabled = state.showPreviewSheet) { viewModel.dismissPreviewSheet() }
+    BackHandler(enabled = state.showConverterSheet && !state.showPreviewSheet) { viewModel.closeConverterSheet() }
+    BackHandler(
+        enabled = !state.showPreviewSheet && !state.showConverterSheet &&
+            state.viewerTarget == null && state.waSelectedIds.isEmpty() && state.activeTab != AppTab.HOME,
+    ) { viewModel.selectTab(AppTab.HOME) }
+
+    val activeJobsCount = state.jobs.count { it.isActive }
     val navTabs = remember {
         listOf(
             NavTabSpec(AppTab.HOME, Icons.Rounded.Home, "Home"),
-            NavTabSpec(AppTab.DOWNLOAD, Icons.Rounded.Download, "Download"),
-            NavTabSpec(AppTab.CONVERT, Icons.Rounded.Transform, "Convert"),
-            NavTabSpec(AppTab.LIBRARY, Icons.Rounded.Folder, "History"),
+            NavTabSpec(AppTab.DOWNLOADS, Icons.Rounded.Download, "Downloads"),
+            NavTabSpec(AppTab.STATUS, Icons.Rounded.Explore, "Status"),
+            NavTabSpec(AppTab.LIBRARY, Icons.Rounded.Folder, "Library"),
             NavTabSpec(AppTab.SETTINGS, Icons.Rounded.Settings, "Settings"),
         )
     }
 
-    Scaffold(
-        containerColor = c.bg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Column {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = c.bg,
-                        titleContentColor = c.text,
-                    ),
-                    navigationIcon = {
-                        if (state.showStatusSaver) {
-                            IconButton(onClick = viewModel::closeStatusSaver) {
-                                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = c.text)
-                            }
-                        }
-                    },
-                    title = {
-                        if (state.showStatusSaver) {
-                            Text("WhatsApp Status Saver", style = MaterialTheme.typography.titleLarge)
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .background(c.accent),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.PlayArrow,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(9.dp))
-                                Text("TubeForge", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                state.availableAppUpdate?.let { update ->
-                                    Spacer(Modifier.width(8.dp))
-                                    Box(modifier = Modifier.clickable { viewModel.selectTab(AppTab.SETTINGS) }) {
-                                        StatusPill(text = "v${update.latestVersion}", tint = c.success)
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    actions = {
-                        if (!state.showStatusSaver) {
-                            IconButton(onClick = viewModel::toggleQuickTheme) {
-                                Icon(
-                                    imageVector = if (c.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                    contentDescription = "Toggle theme",
-                                    tint = c.textSecondary,
-                                )
-                            }
-                            if (state.activeTab != AppTab.SETTINGS) {
-                                IconButton(onClick = { viewModel.selectTab(AppTab.SETTINGS) }) {
-                                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = c.textSecondary)
-                                }
-                            }
-                        }
-                    },
-                )
-                HorizontalDivider(color = c.border, thickness = 1.dp)
-            }
-        },
-        bottomBar = {
-            if (!state.showStatusSaver) {
-                StudioBottomBar(
-                    tabs = navTabs,
-                    selectedTab = state.activeTab,
-                    activeJobsCount = activeJobsCount,
-                    onSelect = viewModel::selectTab,
-                )
-            }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            if (state.showStatusSaver) {
-                StatusSaverScreen(
-                    state = state,
-                    buildFolderPickerIntent = viewModel::buildWaFolderPickerIntent,
-                    onFolderGranted = viewModel::onWaFolderGranted,
-                    onToggleBusiness = viewModel::toggleWaBusiness,
-                    onFilterChange = viewModel::setWaFilter,
-                    onRefresh = viewModel::refreshWaStatuses,
-                    onLoadVideoThumb = viewModel::loadWaVideoThumb,
-                    onSaveStatus = viewModel::saveWaStatus,
-                    onShareStatus = viewModel::shareWaStatus,
-                    onConvertStatus = viewModel::convertWaStatus,
-                )
-            } else {
+    CompositionLocalProvider(LocalHazeState provides hazeState) {
+        Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
+            SharedTransitionLayout {
                 AnimatedContent(
                     targetState = state.activeTab,
                     transitionSpec = {
-                        val forward = targetState.ordinal >= initialState.ordinal
-                        (fadeIn(tween(180)) + slideInHorizontally(tween(180)) { w -> if (forward) w / 16 else -w / 16 })
-                            .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { w -> if (forward) -w / 18 else w / 18 })
+                        if (reducedMotion) {
+                            fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                        } else {
+                            val forward = targetState.ordinal >= initialState.ordinal
+                            (fadeIn(tween(180)) + slideInHorizontally(tween(200)) { w -> if (forward) w / 18 else -w / 18 })
+                                .togetherWith(fadeOut(tween(130)) + slideOutHorizontally(tween(160)) { w -> if (forward) -w / 20 else w / 20 })
+                        }
                     },
-                    label = "screenTransition",
+                    label = "tabTransition",
                 ) { tab ->
                     when (tab) {
                         AppTab.HOME -> HomeScreen(
                             state = state,
+                            hazeState = hazeState,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedContentScope = this,
                             onUrlChange = viewModel::updateUrlInput,
-                            onInspectAndOpenDownloader = { viewModel.inspectCurrentUrl(jumpToDownloader = true) },
-                            onOpenTab = viewModel::selectTabByKey,
-                            onOpenStatusSaver = viewModel::openStatusSaver,
-                            onSaveFile = viewModel::saveFileToDevice,
-                            onShareFile = viewModel::shareFile,
+                            onPasteAndPreview = viewModel::pasteAndPreview,
+                            onSubmitUrl = { viewModel.openPreviewForUrl(state.urlInput) },
+                            onRetryNetwork = viewModel::refreshConnectivity,
+                            onOpenRecent = viewModel::openInViewer,
+                            onViewAllLibrary = { viewModel.selectTab(AppTab.LIBRARY) },
+                            onOpenStatus = { viewModel.selectTab(AppTab.STATUS) },
+                            onOpenUpdates = { viewModel.selectTab(AppTab.SETTINGS) },
+                            fileResolver = { rec -> store.getFile(rec.fileId)?.second },
                         )
 
-                        AppTab.DOWNLOAD -> DownloaderScreen(
+                        AppTab.DOWNLOADS -> DownloadsScreen(
                             state = state,
-                            onUrlChange = viewModel::updateUrlInput,
-                            onInspect = { viewModel.inspectCurrentUrl(jumpToDownloader = false) },
-                            onModeChange = viewModel::setDownloadMode,
-                            onFormatChange = { viewModel.updateDownloadOptions(format = it) },
-                            onQualityChange = { viewModel.updateDownloadOptions(quality = it) },
-                            onPresetChange = { viewModel.updateDownloadOptions(preset = it) },
-                            onBitrateChange = { viewModel.updateDownloadOptions(bitrate = it) },
-                            onTrimStartChange = { viewModel.updateDownloadOptions(trimStart = it) },
-                            onTrimEndChange = { viewModel.updateDownloadOptions(trimEnd = it) },
-                            onCompatChange = { viewModel.updateDownloadOptions(compatReencode = it) },
-                            onStartDownload = viewModel::startDownload,
-                            onCancelJob = viewModel::cancelJob,
-                            onSaveJob = viewModel::saveJobOutputToDevice,
-                            onShareJob = viewModel::shareJobOutput,
-                            onConvertFile = { viewModel.selectSourceFile(it, switchToConverter = true) },
-                            onDismissJob = viewModel::dismissJob,
+                            hazeState = hazeState,
+                            onPause = viewModel::pauseJob,
+                            onResume = viewModel::resumeJob,
+                            onRetry = viewModel::retryJob,
+                            onCancel = viewModel::cancelJob,
+                            onRemove = viewModel::deleteJob,
+                            onSave = viewModel::saveJobOutput,
+                            onShare = viewModel::shareJobOutput,
+                            onClearCompleted = viewModel::clearCompletedJobs,
+                            onGoHome = { viewModel.selectTab(AppTab.HOME) },
                         )
 
-                        AppTab.CONVERT -> ConverterScreen(
+                        AppTab.STATUS -> StatusSaverScreen(
                             state = state,
-                            onUploadUri = viewModel::uploadFileForConversion,
-                            onSelectLibraryFile = { viewModel.selectSourceFile(it) },
-                            onFormatChange = { viewModel.updateConvertOptions(format = it) },
-                            onResolutionChange = { viewModel.updateConvertOptions(resolution = it) },
-                            onPresetChange = { viewModel.updateConvertOptions(preset = it) },
-                            onBitrateChange = { viewModel.updateConvertOptions(bitrate = it) },
-                            onFpsChange = { viewModel.updateConvertOptions(fps = it) },
-                            onTrimStartChange = { viewModel.updateConvertOptions(trimStart = it) },
-                            onTrimEndChange = { viewModel.updateConvertOptions(trimEnd = it) },
-                            onMuteChange = { viewModel.updateConvertOptions(muteAudio = it) },
-                            onStartConvert = viewModel::startConversion,
+                            hazeState = hazeState,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedContentScope = this,
+                            buildFolderPickerIntent = viewModel::buildWaFolderPickerIntent,
+                            onFolderGranted = viewModel::onWaFolderGranted,
+                            onToggleBusiness = viewModel::toggleWaBusiness,
+                            onFilterChange = viewModel::setWaFilter,
+                            onRefresh = viewModel::refreshWaStatuses,
+                            onLoadVideoThumb = viewModel::loadWaVideoThumb,
+                            onOpenPreview = viewModel::openStatusInViewer,
+                            onToggleSelect = viewModel::toggleWaSelection,
+                            onClearSelection = viewModel::clearWaSelection,
+                            onSaveSelected = viewModel::saveSelectedWaStatuses,
                         )
 
                         AppTab.LIBRARY -> LibraryScreen(
                             state = state,
-                            onRefresh = viewModel::refreshLibraryAndJobs,
+                            hazeState = hazeState,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedContentScope = this,
+                            onQueryChange = viewModel::setLibraryQuery,
                             onFilterChange = viewModel::setLibraryFilter,
-                            onSearchChange = viewModel::setHistoryQuery,
-                            onCancelJob = viewModel::cancelJob,
-                            onSaveJob = viewModel::saveJobOutputToDevice,
-                            onShareJob = viewModel::shareJobOutput,
-                            onDismissJob = viewModel::dismissJob,
-                            onOpenFile = viewModel::openFile,
-                            onDownloadFile = viewModel::saveFileToDevice,
+                            onSortChange = viewModel::setLibrarySort,
+                            onOpenConverter = viewModel::openConverterSheet,
+                            onOpenItem = viewModel::openInViewer,
+                            onSaveFile = viewModel::saveFile,
                             onShareFile = viewModel::shareFile,
                             onRenameFile = viewModel::renameFile,
-                            onConvertFile = { viewModel.selectSourceFile(it, switchToConverter = true) },
                             onDeleteFile = viewModel::deleteFile,
+                            fileResolver = { rec -> store.getFile(rec.fileId)?.second },
                         )
 
                         AppTab.SETTINGS -> SettingsScreen(
                             state = state,
+                            hazeState = hazeState,
                             onThemeModeChange = viewModel::setThemeMode,
+                            onReduceTransparencyChange = viewModel::setReduceTransparency,
+                            onWifiOnlyChange = viewModel::setWifiOnly,
+                            onSaveFolderChange = viewModel::setSaveFolder,
                             onDefaultQualityChange = viewModel::setDefaultQuality,
                             onDefaultFormatChange = viewModel::setDefaultFormat,
-                            onOpenStatusSaver = viewModel::openStatusSaver,
-                            onRetryInit = viewModel::initializeEngine,
+                            onRetryInit = viewModel::retryEngineInit,
                             onUpdateYtDlp = viewModel::updateYtDlpEngine,
                             onCheckAppUpdate = { viewModel.checkForAppUpdates(silent = false) },
                             onDownloadAppUpdate = viewModel::downloadAndInstallAppUpdate,
@@ -270,6 +209,119 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                         )
                     }
                 }
+            }
+
+            // Floating frosted liquid-glass bottom pill tab bar
+            if (state.viewerTarget == null) {
+                LiquidTabBar(
+                    tabs = navTabs,
+                    selectedTab = state.activeTab,
+                    activeJobsCount = activeJobsCount,
+                    onSelect = viewModel::selectTab,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+
+            // Quiet snackbars hovering cleanly above the floating tab bar
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = StudioSpace.tabBarHeight + 24.dp, start = 16.dp, end = 16.dp),
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = c.surfaceElevated,
+                    contentColor = c.textPrimary,
+                )
+            }
+
+            // Preview bottom sheet (expands over frosted Home)
+            PreviewSheetOverlay(
+                visible = state.showPreviewSheet,
+                state = state,
+                onDismiss = viewModel::dismissPreviewSheet,
+                onModeChange = viewModel::setDownloadMode,
+                onQualityChange = { viewModel.updateDownloadOptions(quality = it) },
+                onFormatChange = { viewModel.updateDownloadOptions(format = it) },
+                onPresetChange = { viewModel.updateDownloadOptions(preset = it) },
+                onBitrateChange = { viewModel.updateDownloadOptions(bitrate = it) },
+                onTrimStartChange = { viewModel.updateDownloadOptions(trimStart = it) },
+                onTrimEndChange = { viewModel.updateDownloadOptions(trimEnd = it) },
+                onCompatChange = { viewModel.updateDownloadOptions(compatReencode = it) },
+                onDownload = viewModel::startDownloadFromPreview,
+                onOpenDownloads = {
+                    viewModel.dismissPreviewSheet()
+                    viewModel.selectTab(AppTab.DOWNLOADS)
+                },
+                onErrorAction = { kind ->
+                    when (kind) {
+                        FriendlyErrorKind.OFFLINE -> viewModel.openPreviewForUrl(state.urlInput)
+                        FriendlyErrorKind.WIFI_ONLY -> {
+                            viewModel.dismissPreviewSheet()
+                            viewModel.selectTab(AppTab.SETTINGS)
+                        }
+                        FriendlyErrorKind.LOW_STORAGE -> {
+                            viewModel.dismissPreviewSheet()
+                            viewModel.selectTab(AppTab.LIBRARY)
+                        }
+                        else -> viewModel.dismissPreviewSheet()
+                    }
+                },
+            )
+
+            // Converter sheet (tucked cleanly inside Library)
+            ConverterSheetOverlay(
+                visible = state.showConverterSheet,
+                state = state,
+                onDismiss = viewModel::closeConverterSheet,
+                onImportUri = viewModel::uploadFileForConversion,
+                onSelectFile = viewModel::selectSourceFile,
+                onFormatChange = { viewModel.updateConvertOptions(format = it) },
+                onResolutionChange = { viewModel.updateConvertOptions(resolution = it) },
+                onPresetChange = { viewModel.updateConvertOptions(preset = it) },
+                onBitrateChange = { viewModel.updateConvertOptions(bitrate = it) },
+                onFpsChange = { viewModel.updateConvertOptions(fps = it) },
+                onTrimStartChange = { viewModel.updateConvertOptions(trimStart = it) },
+                onTrimEndChange = { viewModel.updateConvertOptions(trimEnd = it) },
+                onMuteChange = { viewModel.updateConvertOptions(muteAudio = it) },
+                onConvert = viewModel::startConversion,
+            )
+
+            // Full-screen Media3 player & pinch-zoom photo viewer
+            state.viewerTarget?.let { target ->
+                MediaViewerScreen(
+                    target = target,
+                    onClose = viewModel::closeViewer,
+                    onSave = {
+                        when (target) {
+                            is ViewerTarget.LibraryItem -> viewModel.saveFile(target.record)
+                            is ViewerTarget.StatusItem -> viewModel.saveWaStatus(target.item)
+                        }
+                    },
+                    onShare = {
+                        when (target) {
+                            is ViewerTarget.LibraryItem -> viewModel.shareFile(target.record)
+                            is ViewerTarget.StatusItem -> viewModel.shareWaStatus(target.item)
+                        }
+                    },
+                    onConvert = when (target) {
+                        is ViewerTarget.LibraryItem -> if (target.record.ext.lowercase() !in com.tubeforge.studio.data.NON_CONVERTIBLE_EXTS) {
+                            {
+                                viewModel.closeViewer()
+                                viewModel.openConverterSheet(target.record.fileId)
+                            }
+                        } else null
+                        is ViewerTarget.StatusItem -> if (target.item.isVideo) {
+                            { viewModel.convertWaStatus(target.item) }
+                        } else null
+                    },
+                    onDelete = when (target) {
+                        is ViewerTarget.LibraryItem -> { { viewModel.deleteFile(target.record.fileId) } }
+                        is ViewerTarget.StatusItem -> null
+                    },
+                )
             }
         }
     }

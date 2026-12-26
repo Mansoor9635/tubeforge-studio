@@ -180,6 +180,27 @@ object LocalValidators {
         )
     }
 
+    private fun isPrivateOrLocalHost(host: String): Boolean {
+        val h = host.lowercase().trim('[', ']')
+        if (h == "localhost" || h.endsWith(".local") || h == "::1") return true
+        val parts = h.split('.')
+        if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }) {
+            val a = parts[0].toInt()
+            val b = parts[1].toInt()
+            return a == 127 || a == 10 || a == 0 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 169 && b == 254)
+        }
+        return false
+    }
+
+    fun validateGenericWebUrl(rawUrl: String): String {
+        val (url, uri) = parseSafeUri(rawUrl)
+        val host = uri.host?.lowercase().orEmpty()
+        if (host.isBlank() || "." !in host || isPrivateOrLocalHost(host)) {
+            throw IllegalArgumentException("That doesn't look like a valid public link.")
+        }
+        return url
+    }
+
     fun detectMediaPlatform(rawUrl: String): String {
         val (_, uri) = parseSafeUri(rawUrl)
         val host = uri.host?.lowercase().orEmpty()
@@ -187,8 +208,9 @@ object LocalValidators {
             host in ALLOWED_YOUTUBE_HOSTS -> "youtube"
             host in ALLOWED_INSTAGRAM_HOSTS -> "instagram"
             host in ALLOWED_FACEBOOK_HOSTS -> "facebook"
+            host.isNotBlank() && "." in host && !isPrivateOrLocalHost(host) -> "web"
             else -> throw IllegalArgumentException(
-                "Unsupported URL. Paste a valid YouTube, Instagram, or Facebook link."
+                "That doesn't look like a link. Copy a full URL and paste it again."
             )
         }
     }
@@ -198,7 +220,8 @@ object LocalValidators {
         val cleaned = when (platform) {
             "youtube" -> validateYouTubeUrl(rawUrl)
             "facebook" -> validateFacebookUrl(rawUrl)
-            else -> validateInstagramUrl(rawUrl)
+            "instagram" -> validateInstagramUrl(rawUrl)
+            else -> validateGenericWebUrl(rawUrl)
         }
         return cleaned to platform
     }

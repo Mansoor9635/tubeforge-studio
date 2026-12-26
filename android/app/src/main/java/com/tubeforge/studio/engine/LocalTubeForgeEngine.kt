@@ -81,6 +81,7 @@ class LocalTubeForgeEngine(
     private var initialized = false
 
     private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
+    private val pauseFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val activeProcesses = ConcurrentHashMap<String, Process>()
     private val activeYtDlpIds = ConcurrentHashMap<String, String>()
 
@@ -107,14 +108,18 @@ class LocalTubeForgeEngine(
     }
 
     fun getHealth(): HealthStatus {
-        val ytVer = runCatching {
+        val rawVer = runCatching {
             YoutubeDL.getInstance().versionName(context) ?: YoutubeDL.getInstance().version(context)
         }.getOrNull()
+        val cleanVer = rawVer
+            ?.trim()
+            ?.replace(Regex("""^yt-dlp\s+""", RegexOption.IGNORE_CASE), "")
+            ?.takeIf { it.isNotBlank() }
         val ffReady = ffmpeg.isAvailable()
         return HealthStatus(
             status = if (initialized && ffReady) "ok" else "degraded",
             ytDlpAvailable = initialized,
-            ytDlpVersion = ytVer ?: if (initialized) "bundled" else null,
+            ytDlpVersion = cleanVer ?: if (initialized) "bundled" else null,
             ffmpegAvailable = ffReady,
             ffmpegPath = if (ffReady) ffmpeg.ffmpegExecutable().absolutePath else null,
             profiles = ConversionProfiles.DESCRIPTORS,
@@ -220,6 +225,16 @@ class LocalTubeForgeEngine(
         }.getOrNull()
     }
 
+    fun pauseJob(jobId: String) {
+        pauseFlags[jobId]?.set(true)
+        activeYtDlpIds[jobId]?.let { ytdlpId ->
+            runCatching { YoutubeDL.getInstance().destroyProcessById(ytdlpId) }
+        }
+        activeProcesses[jobId]?.let { proc ->
+            if (proc.isAlive) proc.destroy()
+        }
+    }
+
     fun cancelJob(jobId: String) {
         cancelFlags[jobId]?.set(true)
         activeYtDlpIds[jobId]?.let { ytdlpId ->
@@ -262,9 +277,11 @@ class LocalTubeForgeEngine(
                     addOption("--skip-download")
                     addOption("--socket-timeout", "15")
                     addOption("--extractor-retries", "3")
-                    if (platform == "youtube") {
+                    if (platform == "youtube" || platform == "web") {
                         addOption("--no-playlist")
-                        addOption("--extractor-args", "youtube:skip=translated_subs")
+                        if (platform == "youtube") {
+                            addOption("--extractor-args", "youtube:skip=translated_subs")
+                        }
                     }
                 }
 
@@ -308,6 +325,7 @@ class LocalTubeForgeEngine(
                 when (platform) {
                     "instagram" -> parseInstagramInfo(url, root)
                     "facebook" -> parseInstagramInfo(url, root).copy(platform = "facebook")
+                    "web" -> parseYouTubeInfo(url, root).copy(platform = "web")
                     else -> parseYouTubeInfo(url, root)
                 }
             } finally {
@@ -379,7 +397,7 @@ class LocalTubeForgeEngine(
             title = info.str("title") ?: "Untitled Video",
             uploader = info.str("uploader") ?: info.str("channel"),
             duration = duration,
-            durationString = info.str("duration_string") ?: LocalValidators.formatDuration(duration),
+            durationString = LocalValidators.formatDuration(duration) ?: info.str("duration_string"),
             viewCount = info.long("view_count"),
             uploadDate = info.str("upload_date"),
             thumbnail = info.str("thumbnail"),
@@ -493,7 +511,7 @@ class LocalTubeForgeEngine(
             title = single.str("title") ?: info.str("title") ?: "Instagram Post ${LocalInstagramHelper.extractShortcode(url)}",
             uploader = single.str("uploader") ?: info.str("uploader") ?: info.str("channel"),
             duration = duration,
-            durationString = single.str("duration_string") ?: LocalValidators.formatDuration(duration),
+            durationString = LocalValidators.formatDuration(duration) ?: single.str("duration_string"),
             viewCount = single.long("view_count") ?: single.long("like_count"),
             thumbnail = thumb,
             webpageUrl = info.str("webpage_url") ?: url,
@@ -522,10 +540,13 @@ class LocalTubeForgeEngine(
         platform: String,
         titleHint: String?,
         thumbnailHint: String?,
+        resumeFromPart: Boolean = false,
         onUpdate: (com.tubeforge.studio.data.JobRecord) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val cancelFlag = AtomicBoolean(false)
+        val pauseFlag = AtomicBoolean(false)
         cancelFlags[jobId] = cancelFlag
+        pauseFlags[jobId] = pauseFlag
 
         val throttleLock = Any()
         var lastStatus = ""
@@ -586,25 +607,30 @@ class LocalTubeForgeEngine(
             }
         }
 
-        val jobTmp = File(store.downloadsDir, "_tmp_${UUID.randomUUID().toString().replace("-", "").take(12)}").apply {
-            mkdirs()
+        val jobTmp = store.jobTempDir(jobId)
+        if (!resumeFromPart) {
+            jobTmp.listFiles()?.forEach { it.deleteRecursively() }
         }
+        var shouldPreserveTemp = false
 
         try {
             initialize()
             val (startSec, endSec) = LocalValidators.validateTrimRange(req.startTime, req.endTime)
             val isInstagram = platform == "instagram"
             val isFacebook = platform == "facebook"
+            val isWeb = platform == "web"
             val isMeta = isInstagram || isFacebook
             val platName = when {
                 isInstagram -> "Instagram"
                 isFacebook -> "Facebook"
+                isWeb -> "Web"
                 else -> "YouTube"
             }
             var resolvedTitle = titleHint?.takeIf { it.isNotBlank() }
                 ?: when {
                     isInstagram -> "Instagram Post ${LocalInstagramHelper.extractShortcode(req.url)}"
                     isFacebook -> "Facebook Media ${LocalFacebookHelper.extractFbId(req.url)}"
+                    isWeb -> "Web media"
                     else -> "YouTube Media"
                 }
             var resolvedThumb = thumbnailHint
@@ -636,7 +662,7 @@ class LocalTubeForgeEngine(
                 if (cached != null) {
                     if (cached.title.isNotBlank()) resolvedTitle = cached.title
                     if (!cached.thumbnail.isNullOrBlank()) resolvedThumb = cached.thumbnail
-                } else if (!isMeta) {
+                } else if (!isMeta && !isWeb) {
                     fetchYouTubeOembed(req.url)?.let { meta ->
                         if (meta.title.isNotBlank()) resolvedTitle = meta.title
                         if (!meta.thumbnail.isNullOrBlank()) resolvedThumb = meta.thumbnail
@@ -661,6 +687,7 @@ class LocalTubeForgeEngine(
             fun buildDownloadRequest(): YoutubeDLRequest = YoutubeDLRequest(req.url).apply {
                 addOption("--no-warnings")
                 addOption("--no-check-formats")
+                addOption("--continue")
                 addOption("--buffer-size", "64K")
                 addOption("--socket-timeout", "15")
                 addOption("--extractor-retries", "3")
@@ -671,6 +698,15 @@ class LocalTubeForgeEngine(
                     addOption("--retries", "6")
                     addOption("--fragment-retries", "6")
                     addOption("-o", File(jobTmp, "slide_%(autonumber)02d.%(ext)s").absolutePath)
+                } else if (isWeb) {
+                    addOption("--no-playlist")
+                    addOption("-N", "4")
+                    addOption("--retries", "6")
+                    addOption("--fragment-retries", "6")
+                    addOption("-o", File(jobTmp, "source.%(ext)s").absolutePath)
+                    if (!needsPostConvert && req.targetFormat in setOf("mp4", "mkv", "webm")) {
+                        addOption("--merge-output-format", req.targetFormat)
+                    }
                 } else {
                     addOption("--no-playlist")
                     addOption("-N", "8")
@@ -694,7 +730,7 @@ class LocalTubeForgeEngine(
                 while (true) {
                     try {
                         YoutubeDL.getInstance().execute(buildDownloadRequest(), ytdlpProcessId) { progress, etaInSeconds, line ->
-                            if (cancelFlag.get()) {
+                            if (cancelFlag.get() || pauseFlag.get()) {
                                 runCatching { YoutubeDL.getInstance().destroyProcessById(ytdlpProcessId) }
                                 return@execute
                             }
@@ -707,16 +743,31 @@ class LocalTubeForgeEngine(
                             val etaStr = if (etaInSeconds >= 0L) LocalValidators.formatDuration(etaInSeconds.toDouble()) else null
                             updateJob(
                                 status = "downloading",
-                                stageLabel = "Downloading: $resolvedTitle",
+                                stageLabel = if (isWeb) "Downloading" else "Downloading: $resolvedTitle",
                                 progress = kotlin.math.round(pct * 10.0) / 10.0,
                                 speed = speed,
                                 eta = etaStr,
                             )
                         }
+                        if (pauseFlag.get()) {
+                            shouldPreserveTemp = true
+                            throw InterruptedException("Download paused.")
+                        }
+                        if (cancelFlag.get()) {
+                            throw InterruptedException("Download cancelled by user.")
+                        }
                         break
                     } catch (exc: YoutubeDL.CanceledException) {
+                        if (pauseFlag.get()) {
+                            shouldPreserveTemp = true
+                            throw InterruptedException("Download paused.")
+                        }
                         throw InterruptedException("Download cancelled by user.")
                     } catch (exc: Exception) {
+                        if (pauseFlag.get()) {
+                            shouldPreserveTemp = true
+                            throw InterruptedException("Download paused.")
+                        }
                         if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
                         val msg = exc.message.orEmpty()
                         val lower = msg.lowercase()
@@ -812,6 +863,7 @@ class LocalTubeForgeEngine(
             val fallbackStem = when {
                 isInstagram -> "instagram_media"
                 isFacebook -> "facebook_media"
+                isWeb -> "web_media"
                 else -> "youtube_media"
             }
             val safeStem = LocalValidators.sanitizeFilename(resolvedTitle, fallback = fallbackStem)
@@ -937,16 +989,27 @@ class LocalTubeForgeEngine(
                 outputSizeBytes = rec.sizeBytes,
             )
         } catch (_: InterruptedException) {
-            updateJob("cancelled", "Cancelled", store.getJob(jobId)?.progress ?: 0.0, error = "Cancelled by user.")
+            if (pauseFlag.get()) {
+                shouldPreserveTemp = true
+                updateJob("paused", "Paused", store.getJob(jobId)?.progress ?: 0.0, error = null)
+            } else {
+                updateJob("cancelled", "Cancelled", store.getJob(jobId)?.progress ?: 0.0, error = null)
+            }
         } catch (exc: Exception) {
-            if (!cancelFlag.get()) {
+            if (pauseFlag.get()) {
+                shouldPreserveTemp = true
+                updateJob("paused", "Paused", store.getJob(jobId)?.progress ?: 0.0, error = null)
+            } else if (!cancelFlag.get()) {
                 updateJob("failed", "Failed", store.getJob(jobId)?.progress ?: 0.0, error = exc.message ?: "Download failed.")
             }
         } finally {
             cancelFlags.remove(jobId)
+            pauseFlags.remove(jobId)
             activeProcesses.remove(jobId)
             activeYtDlpIds.remove(jobId)
-            jobTmp.deleteRecursively()
+            if (!shouldPreserveTemp) {
+                jobTmp.deleteRecursively()
+            }
         }
     }
 

@@ -13,8 +13,8 @@ android {
         applicationId = "com.tubeforge.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "2.0.0"
+        versionCode = 8
+        versionName = "3.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -78,6 +78,10 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.youtubedl.android.library)
     implementation(libs.youtubedl.android.ffmpeg)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui)
+    implementation(libs.haze)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

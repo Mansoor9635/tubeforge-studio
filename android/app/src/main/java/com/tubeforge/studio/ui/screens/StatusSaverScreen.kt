@@ -1,24 +1,37 @@
 package com.tubeforge.studio.ui.screens
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,22 +40,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,35 +61,55 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.tubeforge.studio.data.WhatsAppStatusItem
 import com.tubeforge.studio.data.formatBytes
 import com.tubeforge.studio.ui.TubeForgeUiState
-import com.tubeforge.studio.ui.components.StatusPill
-import com.tubeforge.studio.ui.components.StudioSurface
+import com.tubeforge.studio.ui.components.EmptyStateView
+import com.tubeforge.studio.ui.components.GlassSurface
+import com.tubeforge.studio.ui.components.StatusGridSkeleton
+import com.tubeforge.studio.ui.components.StudioCard
+import com.tubeforge.studio.ui.components.StudioChip
+import com.tubeforge.studio.ui.components.StudioIconButton
+import com.tubeforge.studio.ui.components.StudioSegmentedControl
+import com.tubeforge.studio.ui.components.StudioTopBar
 import com.tubeforge.studio.ui.theme.LocalStudioColors
+import com.tubeforge.studio.ui.theme.StudioRadius
+import com.tubeforge.studio.ui.theme.StudioSpace
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun StatusSaverScreen(
     state: TubeForgeUiState,
-    buildFolderPickerIntent: (Boolean) -> android.content.Intent,
+    hazeState: HazeState,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedContentScope: AnimatedContentScope,
+    buildFolderPickerIntent: (Boolean) -> Intent,
     onFolderGranted: (Uri) -> Unit,
     onToggleBusiness: (Boolean) -> Unit,
     onFilterChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onLoadVideoThumb: suspend (WhatsAppStatusItem) -> Bitmap?,
-    onSaveStatus: (WhatsAppStatusItem) -> Unit,
-    onShareStatus: (WhatsAppStatusItem) -> Unit,
-    onConvertStatus: (WhatsAppStatusItem) -> Unit,
+    onOpenPreview: (WhatsAppStatusItem) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onClearSelection: () -> Unit,
+    onSaveSelected: () -> Unit,
 ) {
     val c = LocalStudioColors.current
+    val haptic = LocalHapticFeedback.current
     val folderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -89,6 +117,9 @@ fun StatusSaverScreen(
             result.data?.data?.let(onFolderGranted)
         }
     }
+
+    val selecting = state.waSelectedIds.isNotEmpty()
+    BackHandler(enabled = selecting) { onClearSelection() }
 
     val filtered = remember(state.waStatuses, state.waFilter) {
         when (state.waFilter) {
@@ -99,246 +130,322 @@ fun StatusSaverScreen(
     }
     val rows = remember(filtered) { filtered.chunked(2) }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Spacer(Modifier.height(4.dp)) }
+    Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(hazeState),
+            contentPadding = PaddingValues(
+                top = StudioSpace.topBarHeight + 56.dp,
+                bottom = StudioSpace.tabBarHeight + if (selecting) 116.dp else 52.dp,
+                start = StudioSpace.base,
+                end = StudioSpace.base,
+            ),
+            verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+        ) {
+            item {
+                StudioSegmentedControl(
+                    options = listOf("personal" to "WhatsApp", "business" to "WA Business"),
+                    selectedKey = if (state.waIsBusiness) "business" else "personal",
+                    onSelect = { onToggleBusiness(it == "business") },
+                )
+            }
 
-        item {
-            StudioSurface {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!state.waHasPermission) {
+                item {
+                    FolderGuideCard(
+                        isBusiness = state.waIsBusiness,
+                        onChooseFolder = { folderLauncher.launch(buildFolderPickerIntent(state.waIsBusiness)) },
+                    )
+                }
+            } else {
+                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(StudioSpace.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "WhatsApp Status Saver",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "View, save, share, or convert viewed photos & videos from your phone's .Statuses folder.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        StatusPill(
-                            text = if (state.waIsBusiness) "WA Biz" else "WhatsApp",
-                            tint = c.whatsapp,
+                        StudioChip("All", state.waFilter == "all", { onFilterChange("all") })
+                        StudioChip("Photos", state.waFilter == "photo", { onFilterChange("photo") })
+                        StudioChip("Videos", state.waFilter == "video", { onFilterChange("video") })
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = "Change",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = c.accent,
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .clickable { folderLauncher.launch(buildFolderPickerIntent(state.waIsBusiness)) },
+                        )
+                    }
+                }
+
+                when {
+                    state.isLoadingWaStatuses -> item { StatusGridSkeleton() }
+
+                    rows.isEmpty() -> item {
+                        EmptyStateView(
+                            icon = Icons.Rounded.PhotoLibrary,
+                            title = "No statuses yet",
+                            subtitle = "View a status in WhatsApp first, then pull or tap refresh.",
+                            actionLabel = "Refresh",
+                            onAction = onRefresh,
                         )
                     }
 
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !state.waIsBusiness,
-                            onClick = { onToggleBusiness(false) },
-                            label = { Text("WhatsApp") },
-                        )
-                        FilterChip(
-                            selected = state.waIsBusiness,
-                            onClick = { onToggleBusiness(true) },
-                            label = { Text("WA Business") },
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { folderLauncher.launch(buildFolderPickerIntent(state.waIsBusiness)) },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.whatsapp,
-                                contentColor = Color(0xFF042014),
-                            ),
-                            modifier = Modifier.weight(1f).height(46.dp),
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (state.waHasPermission) "Change folder" else "Grant access")
-                        }
-                        OutlinedButton(
-                            onClick = onRefresh,
-                            enabled = !state.isLoadingWaStatuses,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.height(46.dp),
-                        ) {
-                            if (state.isLoadingWaStatuses) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh statuses")
+                    else -> {
+                        items(rows, key = { pair -> pair.joinToString("|") { it.id } }) { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(StudioSpace.md),
+                            ) {
+                                pair.forEach { item ->
+                                    val isSelected = item.id in state.waSelectedIds
+                                    StatusThumbTile(
+                                        item = item,
+                                        selected = isSelected,
+                                        selectionMode = selecting,
+                                        sharedTransitionScope = sharedTransitionScope,
+                                        animatedContentScope = animatedContentScope,
+                                        onLoadVideoThumb = onLoadVideoThumb,
+                                        onClick = {
+                                            if (selecting) onToggleSelect(item.id)
+                                            else onOpenPreview(item)
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onToggleSelect(item.id)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
-
-                    if (!state.waHasPermission) {
-                        Text(
-                            "View a status in WhatsApp first, then tap Grant access and select Android/media/com.whatsapp/WhatsApp/Media/.Statuses.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                 }
             }
         }
 
-        if (state.waHasPermission) {
-            item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "all" to "All (${state.waStatuses.size})",
-                        "photo" to "Photos (${state.waStatuses.count { !it.isVideo }})",
-                        "video" to "Videos (${state.waStatuses.count { it.isVideo }})",
-                    ).forEach { (key, label) ->
-                        FilterChip(
-                            selected = state.waFilter == key,
-                            onClick = { onFilterChange(key) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (state.waHasPermission && rows.isEmpty() && !state.isLoadingWaStatuses) {
-            item {
-                StudioSurface {
-                    Text(
-                        "No statuses found yet. Open WhatsApp, view a status, then tap Refresh.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(16.dp),
+        // Floating frosted top bar (switches cleanly into selection header when multi-selecting)
+        StudioTopBar(
+            title = if (selecting) "${state.waSelectedIds.size} selected" else "Status",
+            modifier = Modifier.align(Alignment.TopCenter),
+            navigationIcon = if (selecting) {
+                { StudioIconButton(Icons.Rounded.Close, "Clear selection", onClearSelection) }
+            } else null,
+            actions = {
+                if (!selecting && state.waHasPermission) {
+                    StudioIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh statuses",
+                        enabled = !state.isLoadingWaStatuses,
+                        onClick = onRefresh,
                     )
                 }
-            }
-        } else {
-            items(rows, key = { pair -> pair.joinToString("|") { it.id } }) { pair ->
+            },
+        )
+
+        // Floating glass multi-select save bar
+        AnimatedVisibility(
+            visible = selecting,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = StudioSpace.tabBarHeight + 24.dp, start = StudioSpace.base, end = StudioSpace.base),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            GlassSurface(
+                shape = RoundedCornerShape(StudioRadius.pill),
+                blurRadius = 24.dp,
+                shadowElevation = 12.dp,
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    pair.forEach { item ->
-                        StatusGridCard(
-                            item = item,
-                            onLoadVideoThumb = onLoadVideoThumb,
-                            onSave = { onSaveStatus(item) },
-                            onShare = { onShareStatus(item) },
-                            onConvert = { onConvertStatus(item) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${state.waSelectedIds.size} ready to save",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.textPrimary,
+                    )
+                    Button(
+                        onClick = onSaveSelected,
+                        shape = RoundedCornerShape(StudioRadius.pill),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save all")
                     }
                 }
             }
         }
-
-        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun StatusGridCard(
+private fun FolderGuideCard(
+    isBusiness: Boolean,
+    onChooseFolder: () -> Unit,
+) {
+    val c = LocalStudioColors.current
+    val appLabel = if (isBusiness) "WhatsApp Business" else "WhatsApp"
+
+    StudioCard {
+        Column(
+            modifier = Modifier.padding(StudioSpace.lg),
+            verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(StudioRadius.sm))
+                    .background(c.accentSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = c.accent, modifier = Modifier.size(24.dp))
+            }
+            Text("One-time folder access", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Text(
+                text = "Android asks you to confirm the status folder once so we can show statuses privately on your phone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textSecondary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GuideStep("1", "View the photo or video status inside $appLabel.")
+                GuideStep("2", "Tap Choose folder below — it opens right to the status folder.")
+                GuideStep("3", "Tap \"Use this folder\" and allow access.")
+            }
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = onChooseFolder,
+                shape = RoundedCornerShape(StudioRadius.md),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) {
+                Text("Choose folder", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideStep(number: String, text: String) {
+    val c = LocalStudioColors.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(c.surfaceSubtle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(number, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+        }
+        Text(text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
+@Composable
+private fun StatusThumbTile(
     item: WhatsAppStatusItem,
+    selected: Boolean,
+    selectionMode: Boolean,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedContentScope: AnimatedContentScope,
     onLoadVideoThumb: suspend (WhatsAppStatusItem) -> Bitmap?,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onConvert: () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalStudioColors.current
     var videoThumb by remember(item.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.id) {
-        if (item.isVideo) {
-            videoThumb = onLoadVideoThumb(item)
-        }
+        if (item.isVideo) videoThumb = onLoadVideoThumb(item)
     }
 
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = c.surface),
-        border = BorderStroke(1.dp, c.border),
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.85f)
-                    .background(c.chrome),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (item.isVideo) {
-                    if (videoThumb != null) {
-                        Image(
-                            bitmap = videoThumb!!.asImageBitmap(),
-                            contentDescription = item.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xBB0C0C0F)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.PlayArrow,
-                            contentDescription = "Video status",
-                            tint = Color.White,
-                        )
-                    }
-                } else {
-                    AsyncImage(
-                        model = Uri.parse(item.uriString),
-                        contentDescription = item.name,
+    with(sharedTransitionScope) {
+        Box(
+            modifier = modifier
+                .aspectRatio(0.82f)
+                .sharedElement(
+                    state = rememberSharedContentState(key = "status-${item.id}"),
+                    animatedVisibilityScope = animatedContentScope,
+                )
+                .clip(RoundedCornerShape(StudioRadius.md))
+                .background(c.surfaceSubtle)
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) c.accent else c.border,
+                    shape = RoundedCornerShape(StudioRadius.md),
+                )
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .semantics {
+                    contentDescription = "${if (item.isVideo) "Video" else "Photo"} status, ${formatBytes(item.sizeBytes)}"
+                },
+        ) {
+            if (item.isVideo) {
+                videoThumb?.let { bmp ->
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC0C0C0F))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                        .align(Alignment.Center)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xA60B0D12)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        if (item.isVideo) "Video" else "Photo",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (item.isVideo) c.accent else c.whatsapp,
-                    )
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                 }
-            }
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    item.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            } else {
+                AsyncImage(
+                    model = Uri.parse(item.uriString),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Text(formatBytes(item.sizeBytes), style = MaterialTheme.typography.labelSmall, color = c.muted)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB0B0D12)))),
+            )
+            Text(
+                text = formatBytes(item.sizeBytes),
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+            )
+
+            if (selectionMode || selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) c.accent else Color(0x880B0D12))
+                        .border(1.5.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    IconButton(onClick = onSave, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Download, contentDescription = "Save status", tint = c.whatsapp)
-                    }
-                    IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share status", tint = c.textSecondary)
-                    }
-                    if (item.isVideo) {
-                        IconButton(onClick = onConvert, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.Transform, contentDescription = "Convert status", tint = c.indigo)
-                        }
+                    if (selected) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                 }
             }
