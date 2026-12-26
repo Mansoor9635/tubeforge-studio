@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TubeForge Studio</title>
   <meta name="description" content="Modern desktop &amp; mobile media downloader and converter for YouTube, Instagram, and Facebook.">
-  <meta name="theme-color" content="#111114">
+  <meta name="theme-color" content="#0E0F12">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/styles.css">
@@ -18,9 +18,15 @@
     <aside class="sidebar" aria-label="Primary navigation">
       <div class="sidebar-brand">
         <span class="brand-glyph" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
-            <rect width="28" height="28" rx="7" fill="#FF5A36"/>
-            <path d="M11 8.6L20 14L11 19.4V8.6Z" fill="#FFFFFF"/>
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
+            <defs>
+              <linearGradient id="tfSapphire" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3B82F6"/>
+                <stop offset="100%" stop-color="#0A66FF"/>
+              </linearGradient>
+            </defs>
+            <rect width="28" height="28" rx="8" fill="url(#tfSapphire)"/>
+            <path d="M11 8.8L20 14L11 19.2V8.8Z" fill="#FFFFFF"/>
           </svg>
         </span>
         <div class="brand-copy">
@@ -106,7 +112,7 @@
         <div class="topbar-actions">
           <span id="status-ytdlp" class="engine-dot" title="yt-dlp extraction engine">yt-dlp</span>
           <span id="status-ffmpeg" class="engine-dot" title="FFmpeg conversion engine">FFmpeg</span>
-          <button id="btn-header-update" class="btn btn--quiet btn--sm" type="button">v3.1.0</button>
+          <button id="btn-header-update" class="btn btn--quiet btn--sm" type="button">v3.2.0</button>
         </div>
       </header>
 
@@ -136,46 +142,53 @@
         <!-- VIEW 1: HOME -->
         <section id="view-home" class="view-panel is-active" role="tabpanel" aria-labelledby="nav-home">
           <div class="hero-input-section">
-            <div class="hero-heading-row">
-              <div>
-                <h2 class="section-display">What do you want to save today?</h2>
-                <p class="muted">YouTube videos &amp; Shorts, public Instagram posts &amp; reels, or public Facebook videos &amp; stories.</p>
-              </div>
+            <div class="hero-heading-row hero-heading-row--center">
+              <h2 class="section-display">Save from anywhere</h2>
+              <p class="muted">Paste a link or drop a file to download and convert locally.</p>
               <span id="home-platform-chip" class="platform-chip is-hidden"></span>
             </div>
 
-            <form id="home-url-form" class="url-bar" novalidate>
+            <form id="home-url-form" class="url-bar url-bar--hero" novalidate>
               <svg class="url-bar-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/>
                 <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/>
               </svg>
               <label for="home-url-input" class="sr-only">Media URL</label>
-              <input id="home-url-input" type="url" inputmode="url" autocomplete="off" placeholder="Paste a YouTube, Instagram, or Facebook link  (Ctrl+L)">
+              <input id="home-url-input" type="url" inputmode="url" autocomplete="off" placeholder="Paste a link  (Ctrl+L)">
               <button id="home-btn-clear" class="icon-btn is-hidden" type="button" title="Clear link" aria-label="Clear URL">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
               </button>
-              <button id="home-btn-paste" class="btn btn--quiet btn--sm" type="button">Paste</button>
-              <button id="home-btn-inspect" class="btn btn--primary" type="submit">Inspect &amp; download</button>
+              <button id="home-btn-paste" class="btn btn--quiet btn--pill btn--sm" type="button">Paste</button>
+              <button id="home-btn-inspect" class="btn btn--primary btn--pill" type="submit">Preview</button>
             </form>
 
             <div class="platform-row" aria-label="Supported platforms">
               <button class="platform-tile" type="button" data-quick-platform="youtube">
-                <span class="plat-dot plat-dot--yt" aria-hidden="true"></span>
+                <span class="plat-icon plat-icon--yt" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M21.6 7.2a2.7 2.7 0 00-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 00-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 001.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 001.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM10 15V9l5.2 3L10 15z"/></svg>
+                </span>
                 <span><strong>YouTube</strong><small>4K, Shorts &amp; Music</small></span>
               </button>
               <button class="platform-tile" type="button" data-quick-platform="instagram">
-                <span class="plat-dot plat-dot--ig" aria-hidden="true"></span>
+                <span class="plat-icon plat-icon--ig" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+                </span>
                 <span><strong>Instagram</strong><small>Posts, Reels &amp; Carousels</small></span>
               </button>
               <button class="platform-tile" type="button" data-quick-platform="facebook">
-                <span class="plat-dot plat-dot--fb" aria-hidden="true"></span>
-                <span><strong>Facebook</strong><small>Videos, Reels &amp; Public Stories</small></span>
+                <span class="plat-icon plat-icon--fb" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M2 12h20M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+                </span>
+                <span><strong>Facebook</strong><small>Videos, Reels &amp; Stories</small></span>
               </button>
               <button class="platform-tile" type="button" data-quick-platform="converter">
-                <span class="plat-dot plat-dot--indigo" aria-hidden="true"></span>
-                <span><strong>Convert File</strong><small>MP4, MP3, GIF &amp; 13 formats</small></span>
+                <span class="plat-icon plat-icon--accent" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>
+                </span>
+                <span><strong>Convert</strong><small>13 video, audio &amp; GIF</small></span>
               </button>
             </div>
+            <p class="rights-note">Save only content you own or have permission to use.</p>
           </div>
 
           <div class="home-split">
@@ -529,12 +542,23 @@
               <div class="setting-row">
                 <div>
                   <strong>Appearance</strong>
-                  <p class="muted-sm">Choose between the primary warm-dark studio theme and the crafted light theme.</p>
+                  <p class="muted-sm">Choose between midnight dark and crisp light themes.</p>
                 </div>
                 <div class="seg-tabs" role="group" aria-label="Theme">
                   <button class="seg-tab" type="button" data-theme-choice="dark">Dark</button>
                   <button class="seg-tab" type="button" data-theme-choice="light">Light</button>
                 </div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Reduce transparency</strong>
+                  <p class="muted-sm">Use solid surfaces on the sidebar, top bar, and floating panels.</p>
+                </div>
+                <label class="ios-switch" aria-label="Reduce transparency">
+                  <input id="pref-reduce-transparency" type="checkbox">
+                  <span class="ios-switch-track"></span>
+                </label>
               </div>
 
               <div class="setting-row">

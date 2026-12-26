@@ -1,7 +1,7 @@
 ; Inno Setup 6 installer script for TubeForge Studio
 
 #define MyAppName "TubeForge Studio"
-#define MyAppVersion "3.1.0"
+#define MyAppVersion "3.2.0"
 #define MyAppPublisher "Mansoor9635"
 #define MyAppURL "https://github.com/Mansoor9635/tubeforge-studio"
 #define MyAppExeName "TubeForgeStudio.exe"
@@ -30,6 +30,8 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -46,4 +48,23 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall runasoriginaluser skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait postinstall runasoriginaluser skipifnotsilent; Check: ShouldRelaunchAfterSilentUpdate
+
+[Code]
+function ShouldRelaunchAfterSilentUpdate(): Boolean;
+var
+  I: Integer;
+  Arg: string;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    Arg := Uppercase(ParamStr(I));
+    if (Arg = '/RESTARTAPPLICATIONS') or (Arg = '/RELAUNCH=1') or (Arg = '/RELAUNCH') then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;

@@ -1,4 +1,4 @@
-// TubeForge Studio v3.1.0 — Desktop & Web Client
+// TubeForge Studio v3.2.0 — Desktop & Web Client (Liquid Glass Edition)
 
 const PREFS_KEY = "tubeforge_studio_prefs_v2";
 const NON_CONVERTIBLE_EXTS = new Set(["zip", "jpg", "jpeg", "png", "webp"]);
@@ -170,6 +170,7 @@ const els = {
   // Settings
   prefDefaultQuality: $("pref-default-quality"),
   prefDefaultFormat: $("pref-default-format"),
+  prefReduceTransparency: $("pref-reduce-transparency"),
   settingsVersionMeta: $("settings-version-meta"),
   settingsStorageMeta: $("settings-storage-meta"),
   settingsStoragePill: $("settings-storage-pill"),
@@ -241,11 +242,20 @@ async function apiFetch(url, options = {}) {
 function applyTheme(theme) {
   const resolved = theme === "light" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", resolved);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", resolved === "light" ? "#F5F6F8" : "#0E0F12");
   els.themeToggleLabel.textContent = resolved === "dark" ? "Light mode" : "Dark mode";
   document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.themeChoice === resolved);
   });
   savePrefs({ theme: resolved });
+}
+
+function applyGlass(reduceTransparency) {
+  const off = Boolean(reduceTransparency);
+  document.documentElement.setAttribute("data-glass", off ? "off" : "on");
+  if (els.prefReduceTransparency) els.prefReduceTransparency.checked = off;
+  savePrefs({ reduceTransparency: off });
 }
 
 function switchView(viewName) {
@@ -1082,6 +1092,10 @@ document.addEventListener("keydown", (e) => {
 
 async function bootstrap() {
   applyTheme(state.prefs.theme || "dark");
+  applyGlass(Boolean(state.prefs.reduceTransparency));
+  if (els.prefReduceTransparency) {
+    els.prefReduceTransparency.addEventListener("change", () => applyGlass(els.prefReduceTransparency.checked));
+  }
   els.prefDefaultQuality.value = state.prefs.defaultQuality || "1080";
   els.prefDefaultFormat.value = state.prefs.defaultFormat || "mp4";
   renderQualityChips(["best", "2160", "1440", "1080", "720", "480", "360"], state.prefs.defaultQuality || "1080");
@@ -1089,7 +1103,7 @@ async function bootstrap() {
   try {
     const health = await apiFetch("/api/health");
     state.profiles = health.profiles || [];
-    state.appVersion = health.app_version || "3.1.0";
+    state.appVersion = health.app_version || "3.2.0";
     state.isDesktop = Boolean(health.is_desktop);
 
     els.statusYtDlp.textContent = health.yt_dlp_available ? `yt-dlp ${health.yt_dlp_version}` : "yt-dlp missing";

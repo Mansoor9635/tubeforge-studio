@@ -83,24 +83,24 @@ def _launch_browser_fallback(url: str) -> None:
     root.title("TubeForge Studio")
     root.geometry("400x200")
     root.resizable(False, False)
-    root.configure(bg="#111114")
+    root.configure(bg="#0E0F12")
 
     tk.Label(
         root,
         text="TubeForge Studio is Running",
         font=("Segoe UI", 13, "bold"),
-        fg="#f1f5f9",
-        bg="#111114",
+        fg="#f3f4f6",
+        bg="#0E0F12",
     ).pack(pady=(20, 6))
     tk.Label(
         root,
         text=f"Serving locally at {url}",
         font=("Segoe UI", 9),
-        fg="#94a3b8",
-        bg="#111114",
+        fg="#9ca3af",
+        bg="#0E0F12",
     ).pack(pady=(0, 16))
 
-    btn_frame = tk.Frame(root, bg="#111114")
+    btn_frame = tk.Frame(root, bg="#0E0F12")
     btn_frame.pack()
     tk.Button(
         btn_frame,
@@ -167,7 +167,7 @@ def main() -> None:
             width=1340,
             height=860,
             min_size=(980, 660),
-            background_color="#111114",
+            background_color="#0E0F12",
         )
         webview.start(
             gui="edgechromium",

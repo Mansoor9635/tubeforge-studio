@@ -300,7 +300,9 @@ class AppUpdateCoordinator:
                     str(final_path),
                     "/SILENT",
                     "/CLOSEAPPLICATIONS",
+                    "/SUPPRESSMSGBOXES",
                     "/RESTARTAPPLICATIONS",
+                    "/RELAUNCH=1",
                 ],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -308,8 +310,9 @@ class AppUpdateCoordinator:
                 close_fds=True,
                 creationflags=creationflags,
             )
-            # Give the response poll a moment to deliver 'launching' before exiting cleanly
-            time.sleep(1.2)
+            # Let the final 'launching' status poll return before exiting so the installer
+            # never hits a locked executable; the installer relaunches the app on completion.
+            time.sleep(0.9)
             os._exit(0)
         except Exception as exc:
             if part_path is not None:

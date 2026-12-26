@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-APP_VERSION = "3.1.0"
+APP_VERSION = "3.2.0"
 GITHUB_REPO = "Mansoor9635/tubeforge-studio"
 
 
