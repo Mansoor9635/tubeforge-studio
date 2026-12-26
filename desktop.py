@@ -16,7 +16,7 @@ from pathlib import Path
 
 import uvicorn
 
-from app.config import PROJECT_ROOT, get_app_home, get_data_dir, is_frozen
+from app.config import APP_VERSION, PROJECT_ROOT, get_app_home, get_data_dir, is_frozen
 from app.main import create_app
 
 
@@ -125,6 +125,20 @@ def _launch_browser_fallback(url: str) -> None:
     root.mainloop()
 
 
+def _clear_stale_webview_cache(storage_dir: Path) -> None:
+    """Wipe WebView2 HTTP/JS cache whenever app version changes so UI updates appear immediately."""
+    marker = storage_dir / "last_app_version.txt"
+    try:
+        prev = marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
+        if prev != APP_VERSION:
+            default_profile = storage_dir / "EBWebView" / "Default"
+            for sub in ("Cache", "Code Cache"):
+                shutil.rmtree(default_profile / sub, ignore_errors=True)
+            marker.write_text(APP_VERSION, encoding="utf-8")
+    except OSError:
+        pass
+
+
 def main() -> None:
     _configure_windowed_stdio()
 
@@ -160,6 +174,7 @@ def main() -> None:
 
         storage_dir = get_app_home() / "webview"
         storage_dir.mkdir(parents=True, exist_ok=True)
+        _clear_stale_webview_cache(storage_dir)
 
         webview.create_window(
             title="TubeForge Studio",

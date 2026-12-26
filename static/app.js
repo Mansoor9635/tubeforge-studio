@@ -1,4 +1,4 @@
-// TubeForge Studio v3.2.0 — Desktop & Web Client (Liquid Glass Edition)
+// TubeForge Studio v3.2.1 — Desktop & Web Client (Liquid Glass Edition)
 
 const PREFS_KEY = "tubeforge_studio_prefs_v2";
 const NON_CONVERTIBLE_EXTS = new Set(["zip", "jpg", "jpeg", "png", "webp"]);
@@ -1103,7 +1103,7 @@ async function bootstrap() {
   try {
     const health = await apiFetch("/api/health");
     state.profiles = health.profiles || [];
-    state.appVersion = health.app_version || "3.2.0";
+    state.appVersion = health.app_version || "3.2.1";
     state.isDesktop = Boolean(health.is_desktop);
 
     els.statusYtDlp.textContent = health.yt_dlp_available ? `yt-dlp ${health.yt_dlp_version}` : "yt-dlp missing";

@@ -75,6 +75,16 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @application.middleware("http")
+    async def disable_ui_cache(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path == "/manifest.json" or path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
+
     static_dir = PROJECT_ROOT / "static"
     if static_dir.is_dir():
         application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
