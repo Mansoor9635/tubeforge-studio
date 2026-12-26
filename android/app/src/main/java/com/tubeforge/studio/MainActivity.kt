@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.tubeforge.studio.ui.TubeForgeRoot
 import com.tubeforge.studio.ui.TubeForgeViewModel
+import com.tubeforge.studio.ui.theme.DisplayRefreshHelper
 import com.tubeforge.studio.ui.theme.TubeForgeTheme
 
 class MainActivity : ComponentActivity() {
@@ -20,6 +21,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        DisplayRefreshHelper.applyHighestRefreshRate(this)
         handleIncomingIntent(intent)
 
         setContent {
@@ -31,6 +33,11 @@ class MainActivity : ComponentActivity() {
                 TubeForgeRoot(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) DisplayRefreshHelper.applyHighestRefreshRate(this)
     }
 
     override fun onNewIntent(intent: Intent) {

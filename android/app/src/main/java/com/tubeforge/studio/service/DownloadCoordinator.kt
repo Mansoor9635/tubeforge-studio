@@ -81,6 +81,8 @@ class DownloadCoordinator(private val app: Application) {
                 .onSuccess { health ->
                     _healthFlow.value = health
                     _isInitializingFlow.value = false
+                    // Pre-warm persistent Python yt-dlp worker on mid-range & high-end phones
+                    scope.launch { engine.warmUpDaemon() }
                     scope.launch {
                         engine.autoUpdateYtDlpIfNeeded()?.let { updated ->
                             _healthFlow.value = updated

@@ -32,13 +32,11 @@ fun rememberGlassTier(reduceTransparency: Boolean): GlassTier {
         if (reduceTransparency) {
             GlassTier.FALLBACK
         } else {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            val isLowRam = am?.isLowRamDevice == true
-            when {
-                isLowRam -> GlassTier.FALLBACK
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> GlassTier.FULL
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> GlassTier.BLUR
-                else -> GlassTier.FALLBACK
+            val profile = com.tubeforge.studio.engine.DevicePerformanceProfile.get(context)
+            when (profile.tier) {
+                com.tubeforge.studio.engine.PerformanceTier.ENTRY_LEVEL -> GlassTier.FALLBACK
+                com.tubeforge.studio.engine.PerformanceTier.MID_RANGE -> GlassTier.BLUR
+                com.tubeforge.studio.engine.PerformanceTier.HIGH_END -> GlassTier.FULL
             }
         }
     }

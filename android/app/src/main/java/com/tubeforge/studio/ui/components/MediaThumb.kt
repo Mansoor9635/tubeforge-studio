@@ -46,6 +46,8 @@ fun LocalMediaThumbnail(
     val isAudio = ext in AUDIO_EXTS_SET
     val isVideo = !isImage && !isAudio && ext != "zip"
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val maxPx = remember(context) { com.tubeforge.studio.engine.DevicePerformanceProfile.get(context).thumbDecodePx }
     var frame by remember(file.fileId) {
         mutableStateOf(if (isVideo) videoFrameCache.get(file.fileId) else null)
     }
@@ -57,8 +59,17 @@ fun LocalMediaThumbnail(
                     val mmr = MediaMetadataRetriever()
                     try {
                         mmr.setDataSource(diskFile.absolutePath)
-                        val bmp = mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                            ?: mmr.frameAtTime
+                        val bmp = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                            mmr.getScaledFrameAtTime(
+                                1_000_000L,
+                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                maxPx,
+                                maxPx,
+                            ) ?: mmr.frameAtTime
+                        } else {
+                            mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                ?: mmr.frameAtTime
+                        }
                         bmp?.let { videoFrameCache.put(file.fileId, it) }
                         bmp
                     } finally {

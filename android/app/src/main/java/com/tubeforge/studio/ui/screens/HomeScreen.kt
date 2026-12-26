@@ -55,7 +55,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +106,8 @@ fun HomeScreen(
     val c = LocalStudioColors.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val recentFiles = state.files.take(6)
     val detected = detectPlatform(state.urlInput)
 
@@ -184,7 +188,13 @@ fun HomeScreen(
                                         keyboardType = KeyboardType.Uri,
                                         imeAction = ImeAction.Go,
                                     ),
-                                    keyboardActions = KeyboardActions(onGo = { onSubmitUrl() }),
+                                    keyboardActions = KeyboardActions(
+                                        onGo = {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
+                                            onSubmitUrl()
+                                        },
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .semantics { contentDescription = "Link input field" },
@@ -203,6 +213,8 @@ fun HomeScreen(
                             Button(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
                                     if (state.urlInput.isNotBlank()) {
                                         onSubmitUrl()
                                     } else {

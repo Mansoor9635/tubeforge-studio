@@ -13,8 +13,8 @@ android {
         applicationId = "com.tubeforge.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "3.0.0"
+        versionCode = 9
+        versionName = "3.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -27,7 +27,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 minified & non-debuggable Compose for maximum 120Hz runtime speed;
+            // signed with debug cert so in-place upgrades over existing installs succeed.
+            isMinifyEnabled = true
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

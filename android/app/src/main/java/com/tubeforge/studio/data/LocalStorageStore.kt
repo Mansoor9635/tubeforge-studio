@@ -8,6 +8,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 private data class StoredFileEntry(
@@ -38,6 +39,7 @@ class LocalStorageStore(context: Context) {
 
     private val files = linkedMapOf<String, StoredFileEntry>()
     private val jobs = linkedMapOf<String, JobRecord>()
+    private val filePathCache = ConcurrentHashMap<String, File>()
 
     init {
         loadState()
@@ -60,6 +62,7 @@ class LocalStorageStore(context: Context) {
                 val f = File(dirForSource(entry.record.source), entry.storedName)
                 if (f.isFile) {
                     files[entry.record.fileId] = entry
+                    filePathCache[entry.record.fileId] = f
                 }
             }
             for (job in parsed.jobs) {
@@ -112,19 +115,25 @@ class LocalStorageStore(context: Context) {
         )
         synchronized(lock) {
             files[fileId] = StoredFileEntry(record = record, storedName = actualFile.name)
+            filePathCache[fileId] = actualFile
             saveStateLocked()
         }
         return record
     }
+
+    /** Lock-free O(1) lookup for Compose scroll frames (avoids Main-thread disk stats). */
+    fun getFileFast(fileId: String): File? = filePathCache[fileId]
 
     fun getFile(fileId: String): Pair<MediaFileRecord, File>? = synchronized(lock) {
         val entry = files[fileId] ?: return null
         val f = File(dirForSource(entry.record.source), entry.storedName)
         if (!f.isFile) {
             files.remove(fileId)
+            filePathCache.remove(fileId)
             saveStateLocked()
             return null
         }
+        filePathCache[fileId] = f
         entry.record to f
     }
 
@@ -144,7 +153,10 @@ class LocalStorageStore(context: Context) {
             if (f.isFile) valid.add(entry.record) else stale.add(id)
         }
         if (stale.isNotEmpty()) {
-            stale.forEach { files.remove(it) }
+            stale.forEach {
+                files.remove(it)
+                filePathCache.remove(it)
+            }
             saveStateLocked()
         }
         valid.sortedByDescending { it.createdAt }
@@ -154,6 +166,7 @@ class LocalStorageStore(context: Context) {
         val target: File?
         synchronized(lock) {
             val entry = files.remove(fileId) ?: return false
+            filePathCache.remove(fileId)
             target = File(dirForSource(entry.record.source), entry.storedName)
             saveStateLocked()
         }

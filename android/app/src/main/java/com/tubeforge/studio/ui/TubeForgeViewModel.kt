@@ -174,6 +174,8 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private var lastStorageFileCount = -1
+
     init {
         viewModelScope.launch {
             combine(
@@ -185,7 +187,6 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
             ) { jobs, files, health, initing, err ->
                 CoordinatorSnapshot(jobs, files, health, initing, err)
             }.collect { snap ->
-                val disk = store.deviceStorageBytes()
                 _state.update {
                     it.copy(
                         jobs = snap.jobs,
@@ -193,10 +194,12 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
                         health = snap.health,
                         isInitializing = snap.initing,
                         engineError = snap.err,
-                        storageUsageBytes = store.totalStorageBytes(),
-                        deviceFreeBytes = disk.first,
-                        deviceTotalBytes = disk.second,
                     )
+                }
+                // Only scan disk on IO when file count changes (never every 250ms during active downloads!)
+                if (snap.files.size != lastStorageFileCount) {
+                    lastStorageFileCount = snap.files.size
+                    refreshStorageAsync()
                 }
             }
         }
@@ -205,6 +208,20 @@ class TubeForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
         refreshWaStatuses()
         checkForAppUpdates(silent = true)
+    }
+
+    private fun refreshStorageAsync() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val used = store.totalStorageBytes()
+            val disk = store.deviceStorageBytes()
+            _state.update {
+                it.copy(
+                    storageUsageBytes = used,
+                    deviceFreeBytes = disk.first,
+                    deviceTotalBytes = disk.second,
+                )
+            }
+        }
     }
 
     private data class CoordinatorSnapshot(

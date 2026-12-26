@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import com.tubeforge.studio.engine.FriendlyErrorKind
 import com.tubeforge.studio.ui.TubeForgeViewModel
 import com.tubeforge.studio.ui.screens.PreviewSheetOverlay
+import com.tubeforge.studio.ui.theme.DisplayRefreshHelper
 import com.tubeforge.studio.ui.theme.TubeForgeTheme
 
 /**
@@ -25,6 +26,7 @@ class ShareSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        DisplayRefreshHelper.applyHighestRefreshRate(this)
         extractAndPreview(intent)
 
         setContent {

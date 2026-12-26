@@ -27,7 +27,7 @@ class LocalFfmpegEngine(private val context: Context) {
 
     fun isAvailable(): Boolean = ffmpegExecutable().isFile
 
-    private fun buildLibraryPath(): String {
+    fun buildLibraryPath(): String {
         val nativeDir = context.applicationInfo.nativeLibraryDir
         val packagesDir = File(context.noBackupFilesDir, "youtubedl-android/packages")
         val ffmpegLibDir = File(packagesDir, "ffmpeg/usr/lib")

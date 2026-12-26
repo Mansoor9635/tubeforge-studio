@@ -4,6 +4,8 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
+import com.tubeforge.studio.TubeForgeApp
 import com.tubeforge.studio.data.ConvertRequest
 import com.tubeforge.studio.data.FormatOption
 import com.tubeforge.studio.data.HealthStatus
@@ -70,12 +72,33 @@ class LocalTubeForgeEngine(
     private val json = Json { ignoreUnknownKeys = true }
     val ffmpeg = LocalFfmpegEngine(context)
 
-    private val oembedClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
-        .build()
+    private val oembedClient: OkHttpClient by lazy {
+        (context.applicationContext as? com.tubeforge.studio.TubeForgeApp)?.sharedHttpClient
+            ?: OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(12, TimeUnit.SECONDS)
+                .build()
+    }
+
+    private val daemon = PersistentYtDlpDaemon(context)
+
+    private data class DirectFormatEntry(
+        val ext: String,
+        val height: Int?,
+        val hasVideo: Boolean,
+        val hasAudio: Boolean,
+        val vcodec: String?,
+        val acodec: String?,
+        val url: String,
+        val headers: Map<String, String>,
+        val filesize: Long?,
+        val protocol: String,
+    )
 
     private val inspectCache = ConcurrentHashMap<String, Pair<Long, MediaSourceInfo>>()
+    private val directFormatCache = ConcurrentHashMap<String, Pair<Long, List<DirectFormatEntry>>>()
+
+    private fun perf(): DevicePerformanceProfile = DevicePerformanceProfile.get(context)
 
     @Volatile
     private var initialized = false
@@ -102,9 +125,18 @@ class LocalTubeForgeEngine(
                 FFmpeg.getInstance().init(context.applicationContext)
                 store.clearTempDirs()
                 initialized = true
+                Log.i("TubeForgePerf", "Device tier=${perf().tier} ram=${perf().totalRamMb}MB cores=${perf().cpuCores} daemon=${perf().usePersistentPythonDaemon} conn=${perf().parallelRangeConnections}")
             }
         }
         getHealth()
+    }
+
+    suspend fun warmUpDaemon() {
+        if (perf().usePersistentPythonDaemon) {
+            val t0 = System.currentTimeMillis()
+            daemon.warmUp()
+            Log.i("TubeForgePerf", "Persistent Python daemon warmed in ${System.currentTimeMillis() - t0}ms")
+        }
     }
 
     fun getHealth(): HealthStatus {
@@ -134,7 +166,12 @@ class LocalTubeForgeEngine(
                 prefs.edit().putLong(KEY_LAST_YT_DLP_CHECK_MS, System.currentTimeMillis()).apply()
             }
             val label = when (status) {
-                YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to latest version"
+                YoutubeDL.UpdateStatus.DONE -> {
+                    inspectCache.clear()
+                    directFormatCache.clear()
+                    daemon.restart()
+                    "yt-dlp updated to latest version"
+                }
                 YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date"
                 else -> "yt-dlp update check finished"
             }
@@ -170,6 +207,8 @@ class LocalTubeForgeEngine(
                 }
                 if (status == YoutubeDL.UpdateStatus.DONE) {
                     inspectCache.clear()
+                    directFormatCache.clear()
+                    daemon.restart()
                     getHealth()
                 } else {
                     null
@@ -253,9 +292,13 @@ class LocalTubeForgeEngine(
         val (url, platform) = LocalValidators.validateMediaUrl(rawUrl)
 
         if (platform == "youtube") {
-            getCachedInspect(url)?.let { return@withContext it }
+            getCachedInspect(url)?.let {
+                Log.i("TubeForgePerf", "Inspect CACHE HIT in 0ms for $url")
+                return@withContext it
+            }
         }
 
+        val inspectStartMs = System.currentTimeMillis()
         val fullFinished = AtomicBoolean(false)
         val parsed = coroutineScope {
             val previewJob = if (platform == "youtube" && onQuickPreview != null) {
@@ -270,58 +313,89 @@ class LocalTubeForgeEngine(
             }
 
             try {
-                val request = YoutubeDLRequest(url).apply {
-                    addOption("--dump-single-json")
-                    addOption("--no-warnings")
-                    addOption("--no-check-formats")
-                    addOption("--skip-download")
-                    addOption("--socket-timeout", "15")
-                    addOption("--extractor-retries", "3")
-                    if (platform == "youtube" || platform == "web") {
-                        addOption("--no-playlist")
-                        if (platform == "youtube") {
-                            addOption("--extractor-args", "youtube:skip=translated_subs")
+                // Fast path: warm persistent Python yt-dlp worker (skips 4-7s cold zipimport!)
+                var daemonObj: JsonObject? = null
+                if (perf().usePersistentPythonDaemon) {
+                    val dRes = daemon.inspect(url, platform)
+                    if (dRes != null) {
+                        if (dRes.isSuccess) {
+                            daemonObj = dRes.getOrNull()
+                            Log.i("TubeForgePerf", "Inspect WARM_DAEMON succeeded in ${System.currentTimeMillis() - inspectStartMs}ms")
+                        } else {
+                            val errMsg = dRes.exceptionOrNull()?.message.orEmpty()
+                            val lower = errMsg.lowercase()
+                            if (platform == "instagram" && ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower)) {
+                                val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
+                                return@coroutineScope LocalInstagramHelper.buildInfoFromOg(url, tags)
+                            }
+                            if (platform == "facebook" && ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower || "cannot parse" in lower)) {
+                                val tags = LocalFacebookHelper.fetchPublicOgInfo(url)
+                                return@coroutineScope LocalFacebookHelper.buildInfoFromOg(url, tags)
+                            }
                         }
                     }
                 }
 
-                val response = try {
-                    YoutubeDL.getInstance().execute(request)
-                } catch (exc: Exception) {
-                    val msg = exc.message.orEmpty()
-                    if (platform == "instagram") {
-                        val lower = msg.lowercase()
-                        if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
+                val root = daemonObj ?: run {
+                    // Fallback: cold YoutubeDL.execute WITH explicit --cache-dir (never --no-cache-dir!)
+                    val request = YoutubeDLRequest(url).apply {
+                        addOption("--cache-dir", daemon.cacheDir.absolutePath)
+                        addOption("--dump-single-json")
+                        addOption("--no-warnings")
+                        addOption("--no-check-formats")
+                        addOption("--skip-download")
+                        addOption("--socket-timeout", "12")
+                        addOption("--extractor-retries", "2")
+                        if (platform == "youtube" || platform == "web") {
+                            addOption("--no-playlist")
+                            if (platform == "youtube") {
+                                addOption("--extractor-args", "youtube:skip=translated_subs")
+                            }
+                        }
+                    }
+
+                    val response = try {
+                        YoutubeDL.getInstance().execute(request)
+                    } catch (exc: Exception) {
+                        val msg = exc.message.orEmpty()
+                        if (platform == "instagram") {
+                            val lower = msg.lowercase()
+                            if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower) {
+                                val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
+                                return@coroutineScope LocalInstagramHelper.buildInfoFromOg(url, tags)
+                            }
+                            throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
+                        }
+                        if (platform == "facebook") {
+                            val lower = msg.lowercase()
+                            if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower || "cannot parse" in lower) {
+                                val tags = LocalFacebookHelper.fetchPublicOgInfo(url)
+                                return@coroutineScope LocalFacebookHelper.buildInfoFromOg(url, tags)
+                            }
+                            throw IllegalArgumentException(LocalFacebookHelper.normalizeFriendlyError(msg))
+                        }
+                        throw IOException("Could not inspect URL: $msg")
+                    }
+
+                    val rawJson = response.out.lineSequence().lastOrNull { it.trimStart().startsWith("{") }?.trim()
+                    if (rawJson.isNullOrBlank()) {
+                        if (platform == "instagram") {
                             val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
                             return@coroutineScope LocalInstagramHelper.buildInfoFromOg(url, tags)
                         }
-                        throw IllegalArgumentException(LocalInstagramHelper.normalizeFriendlyError(msg))
-                    }
-                    if (platform == "facebook") {
-                        val lower = msg.lowercase()
-                        if ("no video" in lower || "unable to extract" in lower || "unsupported url" in lower || "cannot parse" in lower) {
+                        if (platform == "facebook") {
                             val tags = LocalFacebookHelper.fetchPublicOgInfo(url)
                             return@coroutineScope LocalFacebookHelper.buildInfoFromOg(url, tags)
                         }
-                        throw IllegalArgumentException(LocalFacebookHelper.normalizeFriendlyError(msg))
+                        throw IOException("Unable to extract video information from the provided URL.")
                     }
-                    throw IOException("Could not inspect URL: $msg")
+                    Log.i("TubeForgePerf", "Inspect COLD_YTDLP succeeded in ${System.currentTimeMillis() - inspectStartMs}ms")
+                    json.parseToJsonElement(rawJson).jsonObject
                 }
 
-                val rawJson = response.out.lineSequence().lastOrNull { it.trimStart().startsWith("{") }?.trim()
-                if (rawJson.isNullOrBlank()) {
-                    if (platform == "instagram") {
-                        val tags = LocalInstagramHelper.fetchPublicOgInfo(url)
-                        return@coroutineScope LocalInstagramHelper.buildInfoFromOg(url, tags)
-                    }
-                    if (platform == "facebook") {
-                        val tags = LocalFacebookHelper.fetchPublicOgInfo(url)
-                        return@coroutineScope LocalFacebookHelper.buildInfoFromOg(url, tags)
-                    }
-                    throw IOException("Unable to extract video information from the provided URL.")
-                }
+                // Cache direct HTTPS format URLs in memory for instant Kotlin/OkHttp parallel download
+                cacheDirectFormats(url, root)
 
-                val root = json.parseToJsonElement(rawJson).jsonObject
                 when (platform) {
                     "instagram" -> parseInstagramInfo(url, root)
                     "facebook" -> parseInstagramInfo(url, root).copy(platform = "facebook")
@@ -338,6 +412,219 @@ class LocalTubeForgeEngine(
             putCachedInspect(url, parsed)
         }
         parsed
+    }
+
+    private fun cacheDirectFormats(url: String, root: JsonObject) {
+        val raw = root["formats"]?.jsonArrayOrNull() ?: return
+        val list = mutableListOf<DirectFormatEntry>()
+        for (elem in raw) {
+            val f = elem as? JsonObject ?: continue
+            val directUrl = f.str("url")?.takeIf { it.startsWith("https://") } ?: continue
+            val proto = f.str("protocol").orEmpty().lowercase()
+            if ("m3u8" in proto || "dash" in proto || "mpd" in proto) continue
+            val vcodec = f.str("vcodec")
+            val acodec = f.str("acodec")
+            val hasV = !vcodec.isNullOrBlank() && vcodec != "none"
+            val hasA = !acodec.isNullOrBlank() && acodec != "none"
+            if (!hasV && !hasA) continue
+            val headersObj = f["http_headers"] as? JsonObject
+            val headers = buildMap {
+                headersObj?.forEach { (k, v) ->
+                    v.jsonPrimitive.contentOrNull?.let { put(k, it) }
+                }
+            }
+            list.add(
+                DirectFormatEntry(
+                    ext = f.str("ext").orEmpty().lowercase(),
+                    height = f.int("height"),
+                    hasVideo = hasV,
+                    hasAudio = hasA,
+                    vcodec = if (vcodec == "none") null else vcodec,
+                    acodec = if (acodec == "none") null else acodec,
+                    url = directUrl,
+                    headers = headers,
+                    filesize = f.long("filesize") ?: f.long("filesize_approx"),
+                    protocol = proto,
+                )
+            )
+        }
+        if (list.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            directFormatCache.entries.removeIf { now - it.value.first > INSPECT_CACHE_TTL_MS }
+            directFormatCache[url] = now to list
+        }
+    }
+
+    private suspend fun tryFastOkHttpDownload(
+        url: String,
+        req: MediaDownloadRequest,
+        jobTmp: File,
+        dlWeight: Double,
+        cancelFlag: AtomicBoolean,
+        pauseFlag: AtomicBoolean,
+        onProgress: (pct: Double, speed: String?, eta: String?) -> Unit,
+    ): Boolean {
+        val cached = directFormatCache[url] ?: return false
+        if (System.currentTimeMillis() - cached.first > INSPECT_CACHE_TTL_MS) {
+            directFormatCache.remove(url)
+            return false
+        }
+        val fmts = cached.second
+        val targetH = if (req.quality in setOf("best", "original")) Int.MAX_VALUE else (req.quality.toIntOrNull() ?: Int.MAX_VALUE)
+        val p = perf()
+        val dlStartMs = System.currentTimeMillis()
+
+        val formatSpeed: (Double) -> String = { bps ->
+            if (bps >= 1024.0 * 1024.0) "%.1f MB/s".format(bps / (1024.0 * 1024.0))
+            else "%.0f KB/s".format(bps / 1024.0)
+        }
+
+        if (req.mode == "audio") {
+            val audio = fmts.filter { !it.hasVideo && it.hasAudio }
+                .sortedWith(compareByDescending<DirectFormatEntry> { if (it.ext == "m4a") 1 else 0 }.thenByDescending { it.filesize ?: 0L })
+                .firstOrNull() ?: return false
+            val out = File(jobTmp, "source.${audio.ext.ifBlank { "m4a" }}")
+            val ok = FastChunkedDownloader.downloadParallel(
+                client = oembedClient,
+                stream = FastChunkedDownloader.DirectStream(audio.url, audio.ext, audio.headers, audio.filesize),
+                destFile = out,
+                connections = p.parallelRangeConnections,
+                bufferBytes = p.ioBufferBytes,
+                cancelFlag = cancelFlag,
+                pauseFlag = pauseFlag,
+            ) { done, total ->
+                val elapsed = ((System.currentTimeMillis() - dlStartMs) / 1000.0).coerceAtLeast(0.2)
+                val bps = done / elapsed
+                val eta = if (total > done && bps > 0) LocalValidators.formatDuration((total - done) / bps) else null
+                val pct = if (total > 0) (done.toDouble() / total * 100.0 * dlWeight).coerceIn(5.0, 96.0) else 10.0
+                onProgress(kotlin.math.round(pct * 10.0) / 10.0, formatSpeed(bps), eta)
+            }
+            if (ok) Log.i("TubeForgePerf", "OKHTTP_PARALLEL audio done in ${System.currentTimeMillis() - dlStartMs}ms (${out.length() / 1024} KB)")
+            return ok
+        }
+
+        // Video: prefer progressive file matching container, else parallel DASH video + audio + instant FFmpeg copy remux!
+        val bestProg = fmts.filter { it.hasVideo && it.hasAudio && (it.height ?: 0) <= targetH && it.ext == req.targetFormat }
+            .maxByOrNull { it.height ?: 0 }
+        val bestVid = fmts.filter { it.hasVideo && !it.hasAudio && (it.height ?: 0) <= targetH }
+            .sortedWith(
+                compareByDescending<DirectFormatEntry> { it.height ?: 0 }
+                    .thenByDescending { if (it.vcodec?.startsWith("avc1") == true && it.ext == "mp4") 1 else 0 }
+                    .thenByDescending { if (it.ext == "mp4") 1 else 0 }
+            ).firstOrNull()
+        val bestAud = fmts.filter { !it.hasVideo && it.hasAudio }
+            .sortedWith(compareByDescending<DirectFormatEntry> { if (it.ext == "m4a") 1 else 0 }.thenByDescending { it.filesize ?: 0L })
+            .firstOrNull()
+
+        if (bestVid != null && bestAud != null && (bestProg == null || (bestVid.height ?: 0) > (bestProg.height ?: 0))) {
+            Log.i("TubeForgePerf", "OKHTTP_PARALLEL DASH start v=${bestVid.height}p/${bestVid.ext}/${bestVid.filesize ?: -1}B a=${bestAud.ext}/${bestAud.filesize ?: -1}B conn=${p.parallelRangeConnections}")
+            val vFile = File(jobTmp, "fast_v.${bestVid.ext.ifBlank { "mp4" }}")
+            val aFile = File(jobTmp, "fast_a.${bestAud.ext.ifBlank { "m4a" }}")
+            val vDone = java.util.concurrent.atomic.AtomicLong(0L)
+            val aDone = java.util.concurrent.atomic.AtomicLong(0L)
+            val vTot = java.util.concurrent.atomic.AtomicLong(bestVid.filesize ?: 0L)
+            val aTot = java.util.concurrent.atomic.AtomicLong(bestAud.filesize ?: 0L)
+
+            fun emitCombined() {
+                val done = vDone.get() + aDone.get()
+                val total = vTot.get() + aTot.get()
+                val elapsed = ((System.currentTimeMillis() - dlStartMs) / 1000.0).coerceAtLeast(0.2)
+                val bps = done / elapsed
+                val eta = if (total > done && bps > 0) LocalValidators.formatDuration((total - done) / bps) else null
+                val pct = if (total > 0) (done.toDouble() / total * 100.0 * dlWeight).coerceIn(5.0, 94.0) else 15.0
+                onProgress(kotlin.math.round(pct * 10.0) / 10.0, formatSpeed(bps), eta)
+            }
+
+            val vPerTrack = (p.parallelRangeConnections - 2).coerceAtLeast(2)
+            val bothOk = coroutineScope {
+                val dv = async(Dispatchers.IO) {
+                    FastChunkedDownloader.downloadParallel(
+                        client = oembedClient,
+                        stream = FastChunkedDownloader.DirectStream(bestVid.url, bestVid.ext, bestVid.headers, bestVid.filesize),
+                        destFile = vFile,
+                        connections = vPerTrack,
+                        bufferBytes = p.ioBufferBytes,
+                        cancelFlag = cancelFlag,
+                        pauseFlag = pauseFlag,
+                    ) { d, t -> vDone.set(d); if (t > 0) vTot.set(t); emitCombined() }
+                }
+                val da = async(Dispatchers.IO) {
+                    FastChunkedDownloader.downloadParallel(
+                        client = oembedClient,
+                        stream = FastChunkedDownloader.DirectStream(bestAud.url, bestAud.ext, bestAud.headers, bestAud.filesize),
+                        destFile = aFile,
+                        connections = 2,
+                        bufferBytes = p.ioBufferBytes,
+                        cancelFlag = cancelFlag,
+                        pauseFlag = pauseFlag,
+                    ) { d, t -> aDone.set(d); if (t > 0) aTot.set(t); emitCombined() }
+                }
+                dv.await() && da.await()
+            }
+            if (!bothOk) {
+                Log.w("TubeForgePerf", "OKHTTP_PARALLEL DASH track download returned false (cancelled=${cancelFlag.get()} paused=${pauseFlag.get()})")
+                if (!pauseFlag.get()) { vFile.delete(); aFile.delete() }
+                return false
+            }
+            val tracksMs = System.currentTimeMillis() - dlStartMs
+            val outExt = if (req.targetFormat in setOf("mp4", "mkv", "webm")) req.targetFormat else "mkv"
+            val remuxOut = File(jobTmp, "source.$outExt")
+            val remuxCmd = buildList {
+                add(ffmpeg.ffmpegExecutable().absolutePath)
+                add("-hide_banner"); add("-loglevel"); add("error")
+                add("-i"); add(vFile.absolutePath)
+                add("-i"); add(aFile.absolutePath)
+                add("-c"); add("copy")
+                if (outExt == "mp4") { add("-movflags"); add("+faststart") }
+                add("-y"); add(remuxOut.absolutePath)
+            }
+            val remuxStartMs = System.currentTimeMillis()
+            var remuxErr = ""
+            val remuxOk = runCatching {
+                val pb = ProcessBuilder(remuxCmd)
+                val env = pb.environment()
+                env["LD_LIBRARY_PATH"] = ffmpeg.buildLibraryPath()
+                env["HOME"] = context.filesDir.absolutePath
+                env["TMPDIR"] = context.cacheDir.absolutePath
+                pb.redirectErrorStream(true)
+                val proc = pb.start()
+                remuxErr = proc.inputStream.bufferedReader().readText().trim()
+                proc.waitFor() == 0 && remuxOut.isFile && remuxOut.length() > 0L
+            }.getOrElse {
+                remuxErr = it.message.orEmpty()
+                false
+            }
+            vFile.delete(); aFile.delete()
+            if (remuxOk) {
+                Log.i("TubeForgePerf", "OKHTTP_PARALLEL DASH+remux done in ${System.currentTimeMillis() - dlStartMs}ms (tracks=${tracksMs}ms remux=${System.currentTimeMillis() - remuxStartMs}ms size=${remuxOut.length() / 1024}KB)")
+                return true
+            }
+            Log.w("TubeForgePerf", "OKHTTP_PARALLEL remux failed: $remuxErr")
+            remuxOut.delete()
+            return false
+        }
+
+        if (bestProg != null) {
+            val out = File(jobTmp, "source.${bestProg.ext.ifBlank { "mp4" }}")
+            val ok = FastChunkedDownloader.downloadParallel(
+                client = oembedClient,
+                stream = FastChunkedDownloader.DirectStream(bestProg.url, bestProg.ext, bestProg.headers, bestProg.filesize),
+                destFile = out,
+                connections = p.parallelRangeConnections,
+                bufferBytes = p.ioBufferBytes,
+                cancelFlag = cancelFlag,
+                pauseFlag = pauseFlag,
+            ) { done, total ->
+                val elapsed = ((System.currentTimeMillis() - dlStartMs) / 1000.0).coerceAtLeast(0.2)
+                val bps = done / elapsed
+                val eta = if (total > done && bps > 0) LocalValidators.formatDuration((total - done) / bps) else null
+                val pct = if (total > 0) (done.toDouble() / total * 100.0 * dlWeight).coerceIn(5.0, 96.0) else 10.0
+                onProgress(kotlin.math.round(pct * 10.0) / 10.0, formatSpeed(bps), eta)
+            }
+            if (ok) Log.i("TubeForgePerf", "OKHTTP_PARALLEL progressive done in ${System.currentTimeMillis() - dlStartMs}ms (${out.length() / 1024} KB)")
+            return ok
+        }
+        return false
     }
 
     private fun parseYouTubeInfo(url: String, info: JsonObject): MediaSourceInfo {
@@ -684,23 +971,25 @@ class LocalTubeForgeEngine(
                 else -> "bestvideo${heightFilter}+bestaudio/best${heightFilter}/best"
             }
 
+            val p = perf()
             fun buildDownloadRequest(): YoutubeDLRequest = YoutubeDLRequest(req.url).apply {
+                addOption("--cache-dir", daemon.cacheDir.absolutePath)
                 addOption("--no-warnings")
                 addOption("--no-check-formats")
                 addOption("--continue")
-                addOption("--buffer-size", "64K")
-                addOption("--socket-timeout", "15")
+                addOption("--buffer-size", p.ytDlpBufferArg)
+                addOption("--socket-timeout", "12")
                 addOption("--extractor-retries", "3")
                 addOption("--no-mtime")
                 addOption("-f", formatSelector)
                 if (isMeta) {
-                    addOption("-N", if (isFacebook) "6" else "4")
+                    addOption("-N", if (isFacebook) p.ytDlpConcurrentFragments.coerceAtMost(8).toString() else p.ytDlpConcurrentFragments.coerceAtMost(6).toString())
                     addOption("--retries", "6")
                     addOption("--fragment-retries", "6")
                     addOption("-o", File(jobTmp, "slide_%(autonumber)02d.%(ext)s").absolutePath)
                 } else if (isWeb) {
                     addOption("--no-playlist")
-                    addOption("-N", "4")
+                    addOption("-N", p.ytDlpConcurrentFragments.coerceAtMost(8).toString())
                     addOption("--retries", "6")
                     addOption("--fragment-retries", "6")
                     addOption("-o", File(jobTmp, "source.%(ext)s").absolutePath)
@@ -709,7 +998,7 @@ class LocalTubeForgeEngine(
                     }
                 } else {
                     addOption("--no-playlist")
-                    addOption("-N", "8")
+                    addOption("-N", p.ytDlpConcurrentFragments.toString())
                     addOption("--retries", "10")
                     addOption("--fragment-retries", "10")
                     addOption("--extractor-args", "youtube:skip=translated_subs")
@@ -724,8 +1013,38 @@ class LocalTubeForgeEngine(
 
             updateJob("downloading", "Downloading: $resolvedTitle", 5.0, title = resolvedTitle, thumbnail = resolvedThumb)
 
+            // Insane-speed path: Kotlin/OkHttp parallel multi-connection HTTP Range pull using
+            // cached direct CDN URLs + instant FFmpeg copy remux (bypasses Python GIL & cold spawn!).
+            val fastSucceeded = if (!isMeta && !isOriginal) {
+                tryFastOkHttpDownload(
+                    url = req.url,
+                    req = req,
+                    jobTmp = jobTmp,
+                    dlWeight = dlWeight,
+                    cancelFlag = cancelFlag,
+                    pauseFlag = pauseFlag,
+                ) { pct, spd, eta ->
+                    updateJob(
+                        status = "downloading",
+                        stageLabel = if (isWeb) "Downloading" else "Downloading: $resolvedTitle",
+                        progress = pct,
+                        speed = spd,
+                        eta = eta,
+                    )
+                }
+            } else {
+                false
+            }
+            if (pauseFlag.get()) {
+                shouldPreserveTemp = true
+                throw InterruptedException("Download paused.")
+            }
+            if (cancelFlag.get()) {
+                throw InterruptedException("Download cancelled by user.")
+            }
+
             var usedOgFallback = false
-            try {
+            if (!fastSucceeded) try {
                 var attempt = 0
                 while (true) {
                     try {

@@ -89,7 +89,10 @@ fun GlassSurface(
     val c = LocalStudioColors.current
     val tier = LocalGlassTier.current
     val hazeState = LocalHazeState.current
-    val useRealBlur = hazeState != null && (tier == GlassTier.FULL || tier == GlassTier.BLUR)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val perf = remember(context) { com.tubeforge.studio.engine.DevicePerformanceProfile.get(context) }
+    val useRealBlur = hazeState != null && (tier == GlassTier.FULL || tier == GlassTier.BLUR) && perf.glassBlurDp > 0f
+    val adaptiveBlur = if (perf.glassBlurDp > 0f) minOf(blurRadius, perf.glassBlurDp.dp) else 0.dp
 
     val rimBrush = remember(c.glassEdgeTop, c.glassEdgeBottom, refractionRim, tier) {
         if (refractionRim && tier == GlassTier.FULL) {
@@ -116,7 +119,7 @@ fun GlassSurface(
 
     val blurredModifier = if (useRealBlur) {
         Modifier.hazeEffect(state = hazeState!!) {
-            this.blurRadius = blurRadius
+            this.blurRadius = adaptiveBlur
             this.backgroundColor = c.canvas
             this.tints = listOf(HazeTint(baseFill))
         }

@@ -140,7 +140,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             onViewAllLibrary = { viewModel.selectTab(AppTab.LIBRARY) },
                             onOpenStatus = { viewModel.selectTab(AppTab.STATUS) },
                             onOpenUpdates = { viewModel.selectTab(AppTab.SETTINGS) },
-                            fileResolver = { rec -> store.getFile(rec.fileId)?.second },
+                            fileResolver = { rec -> store.getFileFast(rec.fileId) },
                         )
 
                         AppTab.DOWNLOADS -> DownloadsScreen(
@@ -188,7 +188,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             onShareFile = viewModel::shareFile,
                             onRenameFile = viewModel::renameFile,
                             onDeleteFile = viewModel::deleteFile,
-                            fileResolver = { rec -> store.getFile(rec.fileId)?.second },
+                            fileResolver = { rec -> store.getFileFast(rec.fileId) },
                         )
 
                         AppTab.SETTINGS -> SettingsScreen(
