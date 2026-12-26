@@ -67,6 +67,8 @@ object ErrorMapper {
                 "missing a video id" in lower ||
                 "missing a post" in lower ||
                 "doesn't look like a link" in lower ||
+                "doesn't look like a valid" in lower ||
+                "please enter a valid" in lower ||
                 "not a valid" in lower ->
                 FriendlyError(
                     kind = FriendlyErrorKind.INVALID_LINK,

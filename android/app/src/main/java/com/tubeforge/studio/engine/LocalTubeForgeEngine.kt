@@ -1044,7 +1044,15 @@ class LocalTubeForgeEngine(
             }
 
             var usedOgFallback = false
-            if (!fastSucceeded) try {
+            if (!fastSucceeded) {
+                // Clean any orphaned OkHttp parallel/DASH staging files before yt-dlp runs so
+                // resumed/fallback jobs can never mistake leftover fragments for a carousel ZIP.
+                jobTmp.listFiles()?.forEach { f ->
+                    if (f.isFile && (f.name.startsWith("fast_v.") || f.name.startsWith("fast_a.") || ".seg" in f.name)) {
+                        f.delete()
+                    }
+                }
+                try {
                 var attempt = 0
                 while (true) {
                     try {
@@ -1119,6 +1127,7 @@ class LocalTubeForgeEngine(
             } finally {
                 activeYtDlpIds.remove(jobId)
             }
+            }
 
             if (usedOgFallback) {
                 if (isFacebook) {
@@ -1171,7 +1180,14 @@ class LocalTubeForgeEngine(
             if (cancelFlag.get()) throw InterruptedException("Download cancelled by user.")
 
             val downloadedFiles = jobTmp.listFiles()
-                ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+                ?.filter {
+                    it.isFile &&
+                        !it.name.endsWith(".part") &&
+                        !it.name.endsWith(".ytdl") &&
+                        ".seg" !in it.name &&
+                        !it.name.startsWith("fast_v.") &&
+                        !it.name.startsWith("fast_a.")
+                }
                 ?.sortedBy { it.name }
                 .orEmpty()
 
