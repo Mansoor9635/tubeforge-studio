@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
-from app.config import CONVERSION_PROFILES, get_subdir
+from app.config import CONVERSION_PROFILES, get_subdir, get_ytdlp_cache_dir
 from app.media_engine import build_ffmpeg_command, probe_media, run_ffmpeg_conversion
 from app.models import FormatOption, YouTubeDownloadRequest, YouTubeVideoInfo
 from app.validators import format_duration, sanitize_filename, validate_trim_range, validate_youtube_url
@@ -73,6 +73,7 @@ def _base_youtube_opts() -> dict:
         "extractor_retries": 3,
         "file_access_retries": 3,
         "check_formats": False,
+        "cachedir": str(get_ytdlp_cache_dir()),
         "extractor_args": {"youtube": {"skip": ["translated_subs"]}},
     }
     runtimes = _detect_js_runtimes()
@@ -319,8 +320,8 @@ def download_youtube_media(
         "ffmpeg_location": ffmpeg_exe,
         "outtmpl": str(job_tmp / "source.%(ext)s"),
         "progress_hooks": [progress_hook],
-        "concurrent_fragment_downloads": 8,
-        "buffer_size": 65536,
+        "concurrent_fragment_downloads": 12,
+        "buffer_size": 512 * 1024,
         "updatetime": False,
     }
     if merge_fmt:
@@ -369,7 +370,11 @@ def download_youtube_media(
             title_holder["title"] = str(info.get("title") or title_holder["title"])
             title_holder["thumb"] = info.get("thumbnail") or title_holder["thumb"]
 
-        downloaded_files = [p for p in job_tmp.iterdir() if p.is_file() and not p.name.endswith(".part")]
+        downloaded_files = [
+            p
+            for p in job_tmp.iterdir()
+            if p.is_file() and not p.name.endswith((".part", ".ytdl", ".temp"))
+        ]
         if not downloaded_files:
             raise RuntimeError("yt-dlp finished without producing an output file.")
 

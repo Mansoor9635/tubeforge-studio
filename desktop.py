@@ -90,17 +90,17 @@ def _launch_browser_fallback(url: str) -> None:
         text="TubeForge Studio is Running",
         font=("Segoe UI", 13, "bold"),
         fg="#f1f5f9",
-        bg="#0b0f19",
+        bg="#111114",
     ).pack(pady=(20, 6))
     tk.Label(
         root,
         text=f"Serving locally at {url}",
         font=("Segoe UI", 9),
         fg="#94a3b8",
-        bg="#0b0f19",
+        bg="#111114",
     ).pack(pady=(0, 16))
 
-    btn_frame = tk.Frame(root, bg="#0b0f19")
+    btn_frame = tk.Frame(root, bg="#111114")
     btn_frame.pack()
     tk.Button(
         btn_frame,

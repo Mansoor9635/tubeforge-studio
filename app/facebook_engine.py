@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from app.config import CONVERSION_PROFILES, get_subdir
+from app.config import CONVERSION_PROFILES, get_subdir, get_ytdlp_cache_dir
 from app.media_engine import build_ffmpeg_command, probe_media, run_ffmpeg_conversion
 from app.models import FormatOption, MediaCarouselItem, YouTubeDownloadRequest, YouTubeVideoInfo
 from app.validators import (
@@ -446,8 +446,9 @@ def download_facebook_media(
         "outtmpl": str(job_tmp / "item_%(autonumber)02d.%(ext)s"),
         "progress_hooks": [progress_hook],
         "check_formats": False,
-        "concurrent_fragment_downloads": 6,
-        "buffer_size": 65536,
+        "cachedir": str(get_ytdlp_cache_dir()),
+        "concurrent_fragment_downloads": 8,
+        "buffer_size": 256 * 1024,
         "retries": 6,
         "fragment_retries": 6,
         "extractor_retries": 3,
