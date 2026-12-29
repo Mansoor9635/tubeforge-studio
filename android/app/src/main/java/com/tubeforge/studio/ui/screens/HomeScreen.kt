@@ -154,14 +154,32 @@ fun HomeScreen(
         else -> "Paste link"
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(c.canvas),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Seamless brand header with quick theme switch
+        StudioTopBar(
+            title = "TubeForge",
+            subtitle = "Paste. Save. Enjoy.",
+            showEmblem = true,
+            actions = {
+                StudioIconButton(
+                    icon = if (c.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = if (c.isDark) "Switch to light mode" else "Switch to dark mode",
+                    tint = c.textSecondary,
+                    onClick = onToggleTheme,
+                )
+            },
+        )
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 58.dp,
+                top = StudioSpace.md,
                 bottom = StudioSpace.navClearance + 24.dp,
                 start = StudioSpace.screen,
                 end = StudioSpace.screen,
@@ -517,22 +535,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        // Compact brand header with quick theme switch
-        StudioTopBar(
-            title = "TubeForge",
-            subtitle = "Paste. Save. Enjoy.",
-            showEmblem = true,
-            modifier = Modifier.align(Alignment.TopCenter),
-            actions = {
-                StudioIconButton(
-                    icon = if (c.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = if (c.isDark) "Switch to light mode" else "Switch to dark mode",
-                    tint = c.textSecondary,
-                    onClick = onToggleTheme,
-                )
-            },
-        )
     }
 }
 

@@ -134,19 +134,44 @@ fun StatusSaverScreen(
     val rows = remember(filtered) { filtered.chunked(2) }
 
     Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = StudioSpace.maxContentWidth)
-                .hazeSource(hazeState),
-            contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 56.dp,
-                bottom = if (selecting) 112.dp else 44.dp,
-                start = StudioSpace.screen,
-                end = StudioSpace.screen,
-            ),
-            verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            StudioTopBar(
+                title = if (selecting) "${state.waSelectedIds.size} selected" else "WhatsApp Status",
+                navigationIcon = {
+                    if (selecting) {
+                        StudioIconButton(Icons.Rounded.Close, "Clear selection", onClearSelection)
+                    } else {
+                        StudioIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Home", onBack)
+                    }
+                },
+                actions = {
+                    if (!selecting && state.waHasPermission) {
+                        StudioIconButton(
+                            icon = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh statuses",
+                            enabled = !state.isLoadingWaStatuses,
+                            onClick = onRefresh,
+                        )
+                    }
+                },
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .widthIn(max = StudioSpace.maxContentWidth)
+                    .hazeSource(hazeState),
+                contentPadding = PaddingValues(
+                    top = StudioSpace.sm,
+                    bottom = if (selecting) 112.dp else 44.dp,
+                    start = StudioSpace.screen,
+                    end = StudioSpace.screen,
+                ),
+                verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+            ) {
             item {
                 StudioSegmentedControl(
                     options = listOf("personal" to "WhatsApp", "business" to "WA Business"),
@@ -230,29 +255,7 @@ fun StatusSaverScreen(
                 }
             }
         }
-
-        // Grounded top bar with explicit title & Back navigation
-        StudioTopBar(
-            title = if (selecting) "${state.waSelectedIds.size} selected" else "WhatsApp Status",
-            modifier = Modifier.align(Alignment.TopCenter),
-            navigationIcon = {
-                if (selecting) {
-                    StudioIconButton(Icons.Rounded.Close, "Clear selection", onClearSelection)
-                } else {
-                    StudioIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Home", onBack)
-                }
-            },
-            actions = {
-                if (!selecting && state.waHasPermission) {
-                    StudioIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh statuses",
-                        enabled = !state.isLoadingWaStatuses,
-                        onClick = onRefresh,
-                    )
-                }
-            },
-        )
+        }
 
         // Multi-select save bar (no bottom nav on this focused screen)
         AnimatedVisibility(

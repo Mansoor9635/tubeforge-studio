@@ -289,19 +289,74 @@ fun LibraryScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = StudioSpace.maxContentWidth)
-                .hazeSource(hazeState),
-            contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 58.dp,
-                bottom = if (selecting) StudioSpace.navClearance + 88.dp else StudioSpace.navClearance + 24.dp,
-                start = StudioSpace.screen,
-                end = StudioSpace.screen,
-            ),
-            verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            StudioTopBar(
+                title = if (selecting) "${state.librarySelectedIds.size} selected" else "Library",
+                navigationIcon = if (selecting) {
+                    { StudioIconButton(Icons.Rounded.Close, "Clear selection", onClearSelection) }
+                } else null,
+                actions = {
+                    if (!selecting) {
+                        StudioIconButton(
+                            icon = if (isGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                            contentDescription = if (isGrid) "Switch to list view" else "Switch to grid view",
+                            onClick = { onViewModeChange(if (isGrid) "list" else "grid") },
+                        )
+                        StudioIconButton(
+                            icon = Icons.Rounded.Transform,
+                            contentDescription = "Convert a file",
+                            tint = c.accent,
+                            onClick = { onOpenConverter(null) },
+                        )
+                        Box {
+                            StudioIconButton(
+                                icon = Icons.AutoMirrored.Rounded.Sort,
+                                contentDescription = "Sort library",
+                                onClick = { sortMenuOpen = true },
+                            )
+                            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                                listOf(
+                                    "newest" to "Newest first",
+                                    "oldest" to "Oldest first",
+                                    "name" to "Name",
+                                    "size" to "File size",
+                                ).forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                label,
+                                                fontWeight = if (state.librarySort == key) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (state.librarySort == key) c.accent else c.textPrimary,
+                                            )
+                                        },
+                                        onClick = {
+                                            sortMenuOpen = false
+                                            onSortChange(key)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .widthIn(max = StudioSpace.maxContentWidth)
+                    .hazeSource(hazeState),
+                contentPadding = PaddingValues(
+                    top = StudioSpace.sm,
+                    bottom = if (selecting) StudioSpace.navClearance + 88.dp else StudioSpace.navClearance + 24.dp,
+                    start = StudioSpace.screen,
+                    end = StudioSpace.screen,
+                ),
+                verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+            ) {
             // Search input (separate from Home Paste Link input)
             item {
                 Surface(
@@ -469,58 +524,7 @@ fun LibraryScreen(
                 }
             }
         }
-
-        StudioTopBar(
-            title = if (selecting) "${state.librarySelectedIds.size} selected" else "Library",
-            modifier = Modifier.align(Alignment.TopCenter),
-            navigationIcon = if (selecting) {
-                { StudioIconButton(Icons.Rounded.Close, "Clear selection", onClearSelection) }
-            } else null,
-            actions = {
-                if (!selecting) {
-                    StudioIconButton(
-                        icon = if (isGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                        contentDescription = if (isGrid) "Switch to list view" else "Switch to grid view",
-                        onClick = { onViewModeChange(if (isGrid) "list" else "grid") },
-                    )
-                    StudioIconButton(
-                        icon = Icons.Rounded.Transform,
-                        contentDescription = "Convert a file",
-                        tint = c.accent,
-                        onClick = { onOpenConverter(null) },
-                    )
-                    Box {
-                        StudioIconButton(
-                            icon = Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = "Sort library",
-                            onClick = { sortMenuOpen = true },
-                        )
-                        DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                            listOf(
-                                "newest" to "Newest first",
-                                "oldest" to "Oldest first",
-                                "name" to "Name",
-                                "size" to "File size",
-                            ).forEach { (key, label) ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            label,
-                                            fontWeight = if (state.librarySort == key) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (state.librarySort == key) c.accent else c.textPrimary,
-                                        )
-                                    },
-                                    onClick = {
-                                        sortMenuOpen = false
-                                        onSortChange(key)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-        )
+        }
 
         // Multi-select bottom action bar
         AnimatedVisibility(

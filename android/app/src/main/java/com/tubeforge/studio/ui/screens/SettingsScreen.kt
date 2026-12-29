@@ -180,14 +180,19 @@ fun SettingsScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(c.canvas),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        StudioTopBar(title = "Settings")
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 58.dp,
+                top = StudioSpace.sm,
                 bottom = StudioSpace.navClearance + 24.dp,
                 start = StudioSpace.screen,
                 end = StudioSpace.screen,
@@ -552,8 +557,6 @@ fun SettingsScreen(
                 }
             }
         }
-
-        StudioTopBar(title = "Settings", modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 

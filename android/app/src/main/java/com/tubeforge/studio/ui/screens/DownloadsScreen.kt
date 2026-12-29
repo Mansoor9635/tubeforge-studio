@@ -124,19 +124,47 @@ fun DownloadsScreen(
     val hasAny = state.jobs.any { it.status != "cancelled" }
 
     Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = StudioSpace.maxContentWidth)
-                .hazeSource(hazeState),
-            contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 58.dp,
-                bottom = StudioSpace.navClearance + 24.dp,
-                start = StudioSpace.screen,
-                end = StudioSpace.screen,
-            ),
-            verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            StudioTopBar(
+                title = "Downloads",
+                actions = {
+                    if (completed.isNotEmpty() || failed.isNotEmpty()) {
+                        Box {
+                            StudioIconButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "Download options",
+                                onClick = { showMenu = true },
+                            )
+                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear finished history") },
+                                    onClick = {
+                                        showMenu = false
+                                        onClearCompleted()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .widthIn(max = StudioSpace.maxContentWidth)
+                    .hazeSource(hazeState),
+                contentPadding = PaddingValues(
+                    top = StudioSpace.sm,
+                    bottom = StudioSpace.navClearance + 24.dp,
+                    start = StudioSpace.screen,
+                    end = StudioSpace.screen,
+                ),
+                verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+            ) {
             if (hasAny) {
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
@@ -258,31 +286,7 @@ fun DownloadsScreen(
                 }
             }
         }
-
-        StudioTopBar(
-            title = "Downloads",
-            modifier = Modifier.align(Alignment.TopCenter),
-            actions = {
-                if (completed.isNotEmpty() || failed.isNotEmpty()) {
-                    Box {
-                        StudioIconButton(
-                            icon = Icons.Rounded.MoreVert,
-                            contentDescription = "Download options",
-                            onClick = { showMenu = true },
-                        )
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Clear finished history") },
-                                onClick = {
-                                    showMenu = false
-                                    onClearCompleted()
-                                },
-                            )
-                        }
-                    }
-                }
-            },
-        )
+        }
 
         // Download Details sheet
         val detailsJob = state.detailsJob

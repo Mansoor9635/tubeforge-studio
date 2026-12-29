@@ -45,7 +45,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -217,7 +216,7 @@ fun StatusBadge(
     }
 }
 
-/** Clean grounded app top bar aligned with the 20dp grid and hairline divider. */
+/** Seamless app top bar aligned with the 20dp grid (no hard bottom divider). */
 @Composable
 fun StudioTopBar(
     title: String,
@@ -228,56 +227,50 @@ fun StudioTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = LocalStudioColors.current
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .background(c.canvas)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .heightIn(min = StudioSpace.topBarHeight)
+            .padding(
+                start = if (navigationIcon != null) StudioSpace.sm else StudioSpace.screen,
+                end = StudioSpace.sm,
+                top = if (subtitle != null) 6.dp else 2.dp,
+                bottom = if (subtitle != null) 6.dp else 2.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = StudioSpace.topBarHeight)
-                .padding(
-                    start = if (navigationIcon != null) StudioSpace.sm else StudioSpace.screen,
-                    end = StudioSpace.sm,
-                    top = if (subtitle != null) 4.dp else 0.dp,
-                    bottom = if (subtitle != null) 4.dp else 0.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
+        if (navigationIcon != null) {
+            navigationIcon()
+        }
+        if (showEmblem) {
+            AppEmblemMark(size = 30.dp)
+            Spacer(Modifier.width(10.dp))
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
         ) {
-            if (navigationIcon != null) {
-                navigationIcon()
-            }
-            if (showEmblem) {
-                AppEmblemMark(size = 30.dp)
-                Spacer(Modifier.width(10.dp))
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = c.textPrimary,
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
                 )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-            actions()
         }
-        HorizontalDivider(color = c.border, thickness = 1.dp)
+        actions()
     }
 }
 
