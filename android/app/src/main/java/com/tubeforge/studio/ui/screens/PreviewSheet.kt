@@ -76,13 +76,12 @@ import com.tubeforge.studio.engine.FriendlyErrorKind
 import com.tubeforge.studio.ui.TubeForgeUiState
 import com.tubeforge.studio.ui.components.DownloadButtonPhase
 import com.tubeforge.studio.ui.components.FriendlyErrorCard
-import com.tubeforge.studio.ui.components.GlassSurface
 import com.tubeforge.studio.ui.components.MorphDownloadButton
 import com.tubeforge.studio.ui.components.PlatformTag
 import com.tubeforge.studio.ui.components.PreviewSheetSkeleton
+import com.tubeforge.studio.ui.components.StudioBottomSheetOverlay
 import com.tubeforge.studio.ui.components.StudioCard
 import com.tubeforge.studio.ui.components.StudioChip
-import com.tubeforge.studio.ui.components.StudioIconButton
 import com.tubeforge.studio.ui.components.StudioSegmentedControl
 import com.tubeforge.studio.ui.theme.LocalReducedMotion
 import com.tubeforge.studio.ui.theme.LocalStudioColors
@@ -119,7 +118,7 @@ fun PreviewSheetOverlay(
     val reducedMotion = LocalReducedMotion.current
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
-    // Auto-close softly 900ms after checkmark when requested (Share sheet flow)
+    // Auto-close softly 850ms after checkmark when requested (Share sheet flow)
     val job = state.previewJob
     LaunchedEffect(job?.status, autoDismissOnComplete) {
         if (autoDismissOnComplete && job != null && (job.status == "downloading" || job.status == "completed")) {
@@ -128,66 +127,25 @@ fun PreviewSheetOverlay(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(180)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(c.scrim)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = visible,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = if (reducedMotion) fadeIn(tween(180)) else slideInVertically(StudioMotion.sheetSpring()) { it / 2 } + fadeIn(tween(180)),
-            exit = if (reducedMotion) fadeOut(tween(140)) else slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(150)),
-        ) {
-            GlassSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = StudioSpace.sm, vertical = StudioSpace.sm)
-                    .navigationBarsPadding()
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (dragAccum > 140f) onDismiss()
-                                dragAccum = 0f
-                            },
-                            onDragCancel = { dragAccum = 0f },
-                        ) { _, dy -> if (dy > 0) dragAccum += dy }
-                    },
-                shape = RoundedCornerShape(StudioRadius.sheet),
-                blurRadius = 32.dp,
-                strong = true,
-                shadowElevation = 24.dp,
-            ) {
-                PreviewSheetBody(
-                    state = state,
-                    onDismiss = onDismiss,
-                    onModeChange = onModeChange,
-                    onQualityChange = onQualityChange,
-                    onFormatChange = onFormatChange,
-                    onPresetChange = onPresetChange,
-                    onBitrateChange = onBitrateChange,
-                    onTrimStartChange = onTrimStartChange,
-                    onTrimEndChange = onTrimEndChange,
-                    onCompatChange = onCompatChange,
-                    onDownload = onDownload,
-                    onOpenDownloads = onOpenDownloads,
-                    onErrorAction = onErrorAction,
-                )
-            }
-        }
+    StudioBottomSheetOverlay(
+        visible = visible,
+        onDismiss = onDismiss,
+        closeContentDescription = "Close preview",
+    ) {
+        PreviewSheetBody(
+            state = state,
+            onModeChange = onModeChange,
+            onQualityChange = onQualityChange,
+            onFormatChange = onFormatChange,
+            onPresetChange = onPresetChange,
+            onBitrateChange = onBitrateChange,
+            onTrimStartChange = onTrimStartChange,
+            onTrimEndChange = onTrimEndChange,
+            onCompatChange = onCompatChange,
+            onDownload = onDownload,
+            onOpenDownloads = onOpenDownloads,
+            onErrorAction = onErrorAction,
+        )
     }
 }
 
@@ -195,7 +153,6 @@ fun PreviewSheetOverlay(
 @Composable
 private fun PreviewSheetBody(
     state: TubeForgeUiState,
-    onDismiss: () -> Unit,
     onModeChange: (String) -> Unit,
     onQualityChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
@@ -235,32 +192,18 @@ private fun PreviewSheetBody(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = StudioSpace.base, vertical = StudioSpace.md),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
     ) {
-        // Drag handle + close
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(c.borderStrong),
-            )
-            StudioIconButton(
-                icon = Icons.Rounded.Close,
-                contentDescription = "Close preview",
-                tint = c.textMuted,
-                onClick = onDismiss,
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
-        }
-
         when {
-            state.isInspecting && info == null -> PreviewSheetSkeleton()
+            state.isInspecting && info == null -> {
+                Text(
+                    text = "Finding media details…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                )
+                PreviewSheetSkeleton()
+            }
 
             state.previewError != null && info == null -> {
                 val err = state.previewError
@@ -304,7 +247,7 @@ private fun PreviewSheetBody(
                             .fillMaxWidth()
                             .height(54.dp)
                             .align(Alignment.BottomCenter)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0B0D12)))),
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, c.mediaScrimBottom))),
                     )
                     PlatformTag(
                         platform = info.platform,
@@ -321,7 +264,7 @@ private fun PreviewSheetBody(
                             .align(Alignment.BottomEnd)
                             .padding(10.dp)
                             .clip(RoundedCornerShape(StudioRadius.xs))
-                            .background(Color(0xB80B0D12))
+                            .background(c.mediaChipBg)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Text(badge, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -518,9 +461,9 @@ private fun PreviewSheetBody(
 
                 // Single clear primary action -> morphs into ring -> checkmark
                 val ctaLabel = when {
-                    isImageOrCarousel && info.mediaType == "carousel" -> "Download · ${info.itemCount} items"
+                    isImageOrCarousel && info.mediaType == "carousel" -> "Download ${info.itemCount} items"
                     isImageOrCarousel -> "Download photo"
-                    state.downloadMode == "audio" -> "Download audio · ${state.downloadFormat.uppercase()}"
+                    state.downloadMode == "audio" -> "Save audio · ${state.downloadFormat.uppercase()}"
                     else -> {
                         val q = when (state.downloadQuality) {
                             "best" -> "Best"
@@ -528,7 +471,7 @@ private fun PreviewSheetBody(
                             "1440" -> "2K"
                             else -> "${state.downloadQuality}p"
                         }
-                        "Download · $q"
+                        "Download video · $q"
                     }
                 }
                 MorphDownloadButton(
@@ -542,9 +485,9 @@ private fun PreviewSheetBody(
                 if (btnPhase == DownloadButtonPhase.PROGRESS || btnPhase == DownloadButtonPhase.DONE) {
                     Text(
                         text = when {
-                            btnPhase == DownloadButtonPhase.DONE -> "Saved successfully — view in Downloads"
+                            btnPhase == DownloadButtonPhase.DONE -> "Download complete — view in Downloads"
                             state.duplicateNoticeJobId != null -> "Already downloading — open Downloads"
-                            else -> "Download started — open Downloads"
+                            else -> "Download started — track in Downloads"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = c.accent,

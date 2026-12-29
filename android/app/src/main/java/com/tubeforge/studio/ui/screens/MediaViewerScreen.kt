@@ -187,8 +187,8 @@ fun MediaViewerScreen(
                         onDelete()
                     },
                     shape = RoundedCornerShape(StudioRadius.sm),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = Color.White),
-                ) { Text("Delete") }
+                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = c.onAccent),
+                ) { Text("Delete file") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel", color = c.textSecondary) }
@@ -341,6 +341,7 @@ private fun ImageViewerBody(
     onConvert: (() -> Unit)?,
     onDelete: (() -> Unit)?,
 ) {
+    val c = LocalStudioColors.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -348,7 +349,7 @@ private fun ImageViewerBody(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF07080A))
+            .background(c.mediaCanvas)
             .onSizeChanged { containerSize = it },
     ) {
         AsyncImage(
@@ -583,7 +584,7 @@ private fun VideoPlayerBody(
     val c = LocalStudioColors.current
     var speedMenu by remember { mutableStateOf(false) }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF07080A))) {
+    Box(modifier = Modifier.fillMaxSize().background(c.mediaCanvas)) {
         if (errorText != null) {
             Box(modifier = Modifier.fillMaxSize().padding(StudioSpace.xl), contentAlignment = Alignment.Center) {
                 PlaybackErrorPanel(errorText = errorText, onRetry = onRetry)
@@ -604,7 +605,7 @@ private fun VideoPlayerBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .background(Brush.verticalGradient(listOf(Color(0xD807080A), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(c.mediaScrimTop, Color.Transparent)))
                 .statusBarsPadding()
                 .padding(horizontal = StudioSpace.sm, vertical = StudioSpace.sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -693,8 +694,9 @@ private fun ViewerTopBar(
     darkContent: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val fg = if (darkContent) Color(0xFF12151C) else Color.White
-    val bgModifier = if (darkContent) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color(0xCC07080A), Color.Transparent)))
+    val c = LocalStudioColors.current
+    val fg = if (darkContent) c.textPrimary else Color.White
+    val bgModifier = if (darkContent) Modifier else Modifier.background(Brush.verticalGradient(listOf(c.mediaScrimTop, Color.Transparent)))
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -723,8 +725,9 @@ private fun ViewerBottomActions(
     darkContent: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val fg = if (darkContent) Color(0xFF12151C) else Color.White
-    val bgModifier = if (darkContent) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC07080A))))
+    val c = LocalStudioColors.current
+    val fg = if (darkContent) c.textPrimary else Color.White
+    val bgModifier = if (darkContent) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, c.mediaScrimTop)))
     Row(
         modifier = modifier
             .fillMaxWidth()

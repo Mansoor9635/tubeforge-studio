@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -79,6 +80,7 @@ import com.tubeforge.studio.data.MediaFileRecord
 import com.tubeforge.studio.data.detectPlatform
 import com.tubeforge.studio.data.formatBytes
 import com.tubeforge.studio.ui.TubeForgeUiState
+import com.tubeforge.studio.ui.components.EmptyStateView
 import com.tubeforge.studio.ui.components.LocalMediaThumbnail
 import com.tubeforge.studio.ui.components.OfflineBanner
 import com.tubeforge.studio.ui.components.PlatformTag
@@ -95,6 +97,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.io.File
 import kotlin.math.roundToInt
+
+private val HOME_AUDIO_EXTS = setOf("mp3", "m4a", "wav", "flac", "ogg", "opus", "aac")
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -125,19 +129,31 @@ fun HomeScreen(
     val activeJobs = state.jobs.filter { it.isActive }
     val detected = detectPlatform(state.urlInput)
 
+    val readClipboard: () -> String = {
+        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+    }
+
     val stageLabel = when {
         state.inlineUrlError != null -> null
-        state.isInspecting -> "Finding available media"
-        detected != null && state.showPreviewSheet -> "Ready to continue"
+        state.isInspecting -> "Finding media details…"
+        detected != null && state.showPreviewSheet -> "Ready to choose quality"
         detected != null -> "Source detected"
         state.urlInput.isNotBlank() -> "Check link format"
         else -> null
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
+    val primaryButtonLabel = when {
+        state.inlineUrlError != null && state.urlInput.isNotBlank() -> "Try again"
+        state.urlInput.isNotBlank() -> "Continue"
+        else -> "Paste link"
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
                 top = StudioSpace.topBarHeight + 56.dp,
@@ -151,20 +167,20 @@ fun HomeScreen(
                 item { OfflineBanner(onRetry = onRetryNetwork) }
             }
 
-            // Primary link-entry workspace (left-aligned, purposeful, restrained)
+            // Unified link-entry primary action
             item {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Paste a link",
-                            style = MaterialTheme.typography.displaySmall,
+                            text = "What would you like to save?",
+                            style = MaterialTheme.typography.headlineSmall,
                             color = c.textPrimary,
                         )
                         Text(
-                            text = "We'll check the source and show available formats.",
+                            text = "Paste a video or media link to get started.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.textSecondary,
                         )
@@ -172,12 +188,12 @@ fun HomeScreen(
 
                     StudioCard(shape = RoundedCornerShape(StudioRadius.lg)) {
                         Column(
-                            modifier = Modifier.padding(StudioSpace.md),
+                            modifier = Modifier.padding(StudioSpace.base),
                             verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
                         ) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(StudioRadius.md),
+                                shape = RoundedCornerShape(StudioRadius.input),
                                 color = c.surfaceSecondary,
                                 border = BorderStroke(
                                     1.dp,
@@ -208,7 +224,7 @@ fun HomeScreen(
                                     ) {
                                         if (state.urlInput.isBlank()) {
                                             Text(
-                                                text = "https://...",
+                                                text = "Paste your link here",
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 color = c.textMuted,
                                             )
@@ -241,6 +257,17 @@ fun HomeScreen(
                                             contentDescription = "Clear link",
                                             tint = c.textMuted,
                                             onClick = { onUrlChange("") },
+                                        )
+                                    } else {
+                                        StudioIconButton(
+                                            icon = Icons.Rounded.ContentPaste,
+                                            contentDescription = "Paste link from clipboard",
+                                            tint = c.accent,
+                                            onClick = {
+                                                keyboardController?.hide()
+                                                focusManager.clearFocus()
+                                                onPasteAndPreview(readClipboard())
+                                            },
                                         )
                                     }
                                 }
@@ -291,44 +318,42 @@ fun HomeScreen(
                                     if (state.urlInput.isNotBlank()) {
                                         onSubmitUrl()
                                     } else {
-                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        val clip = cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                        onPasteAndPreview(clip)
+                                        onPasteAndPreview(readClipboard())
                                     }
                                 },
-                                shape = RoundedCornerShape(StudioRadius.md),
+                                shape = RoundedCornerShape(StudioRadius.input),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = c.accent,
-                                    contentColor = Color.White,
+                                    contentColor = c.onAccent,
                                 ),
                                 modifier = Modifier.fillMaxWidth().height(50.dp),
                             ) {
-                                if (state.urlInput.isBlank()) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ContentPaste,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                }
                                 Text(
-                                    text = if (state.urlInput.isNotBlank()) "Preview link" else "Paste link",
+                                    text = primaryButtonLabel,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
+
+                            Text(
+                                text = "Copy → Paste → Choose quality → Save",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
             }
 
-            // Live Active Downloads strip (only shown when downloads are running)
+            // Live active download strip (shown only when transfers are running)
             if (activeJobs.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
                         SectionHeader(
                             title = if (activeJobs.size == 1) "Active download" else "Active downloads (${activeJobs.size})",
-                            actionLabel = "Open",
+                            actionLabel = "View all",
                             onAction = onOpenDownloads,
                         )
                         ActiveJobPreviewStrip(job = activeJobs.first(), onClick = onOpenDownloads)
@@ -336,36 +361,48 @@ fun HomeScreen(
                 }
             }
 
-            // Compact quick access row
+            // 2×2 Feature shortcuts with plain-language descriptions
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
-                    SectionHeader(title = "Quick access")
+                Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.md)) {
+                    SectionHeader(title = "Tools")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(StudioSpace.md),
                     ) {
-                        QuickActionTile(
+                        FeatureShortcutCard(
                             icon = Icons.Rounded.Download,
-                            label = "Downloads",
-                            badge = if (activeJobs.isNotEmpty()) activeJobs.size.toString() else null,
+                            title = "Downloads",
+                            subtitle = if (activeJobs.isNotEmpty()) "${activeJobs.size} active now" else "Track your files",
+                            accentTint = c.accent,
                             onClick = onOpenDownloads,
                             modifier = Modifier.weight(1f),
                         )
-                        QuickActionTile(
+                        FeatureShortcutCard(
                             icon = Icons.Rounded.Transform,
-                            label = "Convert",
+                            title = "Convert media",
+                            subtitle = "Change file formats",
+                            accentTint = c.info,
                             onClick = onOpenConverter,
                             modifier = Modifier.weight(1f),
                         )
-                        QuickActionTile(
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(StudioSpace.md),
+                    ) {
+                        FeatureShortcutCard(
                             icon = Icons.Rounded.ChatBubbleOutline,
-                            label = "Status",
+                            title = "WhatsApp Status",
+                            subtitle = "View and save statuses",
+                            accentTint = c.whatsapp,
                             onClick = onOpenStatus,
                             modifier = Modifier.weight(1f),
                         )
-                        QuickActionTile(
+                        FeatureShortcutCard(
                             icon = Icons.Rounded.Folder,
-                            label = "Library",
+                            title = "My Library",
+                            subtitle = "Find saved media",
+                            accentTint = c.textSecondary,
                             onClick = onViewAllLibrary,
                             modifier = Modifier.weight(1f),
                         )
@@ -373,44 +410,24 @@ fun HomeScreen(
                 }
             }
 
-            // Recent saves strip
+            // Recent activity
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.md)) {
                     SectionHeader(
-                        title = "Recent saves",
+                        title = "Recent activity",
                         actionLabel = if (recentFiles.isNotEmpty()) "See all" else null,
                         onAction = if (recentFiles.isNotEmpty()) onViewAllLibrary else null,
                     )
 
                     if (recentFiles.isEmpty()) {
-                        StudioCard(onClick = onOpenStatus) {
-                            Row(
-                                modifier = Modifier.padding(StudioSpace.base),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(StudioRadius.sm))
-                                        .background(c.surfaceSubtle),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = c.textSecondary)
-                                }
-                                Spacer(Modifier.width(StudioSpace.md))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        "Your saved media will appear here",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = c.textPrimary,
-                                    )
-                                    Text(
-                                        "Paste a link above or check WhatsApp statuses",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = c.textSecondary,
-                                    )
-                                }
-                            }
+                        StudioCard {
+                            EmptyStateView(
+                                icon = Icons.Rounded.PlayArrow,
+                                title = "Nothing saved yet",
+                                subtitle = "Your downloads will appear here.",
+                                actionLabel = "Save your first media",
+                                onAction = { onPasteAndPreview(readClipboard()) },
+                            )
                         }
                     } else {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioSpace.md)) {
@@ -428,17 +445,17 @@ fun HomeScreen(
                 }
             }
 
-            // Honest supported sources section (no unverified counts!)
+            // Supported platforms (compact, accurate, secondary)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
                     Text(
-                        text = "Supported sources",
+                        text = "Supported platforms",
                         style = MaterialTheme.typography.labelLarge,
                         color = c.textSecondary,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(StudioSpace.sm),
                     ) {
                         SourceBadgeItem(Icons.Rounded.SmartDisplay, "YouTube", c.youtube, Modifier.weight(1f))
                         SourceBadgeItem(Icons.Rounded.PhotoCamera, "Instagram", c.instagram, Modifier.weight(1f))
@@ -446,16 +463,16 @@ fun HomeScreen(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(StudioSpace.sm),
                     ) {
-                        SourceBadgeItem(Icons.Rounded.ChatBubbleOutline, "WA Status", c.whatsapp, Modifier.weight(1f))
-                        SourceBadgeItem(Icons.Rounded.Language, "Direct public links", c.textSecondary, Modifier.weight(2f))
+                        SourceBadgeItem(Icons.Rounded.ChatBubbleOutline, "WhatsApp Status", c.whatsapp, Modifier.weight(1f))
+                        SourceBadgeItem(Icons.Rounded.Language, "Direct public links", c.textSecondary, Modifier.weight(1f))
                     }
                     Text(
-                        text = "Save only content you own or have permission to use.",
+                        text = "Save only media you own or have permission to use.",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.textMuted,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
@@ -490,9 +507,11 @@ private fun ActiveJobPreviewStrip(
     val c = LocalStudioColors.current
     val pct = (job.progress / 100.0).toFloat().coerceIn(0f, 1f)
     val meta = buildList {
-        if (job.status == "converting") add("Finishing")
-        else if (job.status == "queued") add("Waiting")
-        else add("${job.progress.roundToInt()}%")
+        when (job.status) {
+            "converting" -> add("Finishing")
+            "queued" -> add("Queued")
+            else -> add("${job.progress.roundToInt()}%")
+        }
         job.speed?.takeIf { it.isNotBlank() }?.let(::add)
         job.eta?.takeIf { it.isNotBlank() }?.let { add("$it left") }
     }.joinToString(" · ")
@@ -524,18 +543,19 @@ private fun ActiveJobPreviewStrip(
 }
 
 @Composable
-private fun QuickActionTile(
+private fun FeatureShortcutCard(
     icon: ImageVector,
-    label: String,
+    title: String,
+    subtitle: String,
+    accentTint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    badge: String? = null,
 ) {
     val c = LocalStudioColors.current
     StudioCard(
         modifier = modifier.semantics {
             role = Role.Button
-            contentDescription = if (badge != null) "$label, $badge active" else label
+            contentDescription = "$title, $subtitle"
         },
         shape = RoundedCornerShape(StudioRadius.md),
         onClick = onClick,
@@ -543,37 +563,40 @@ private fun QuickActionTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 6.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .heightIn(min = 96.dp)
+                .padding(StudioSpace.base),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(StudioRadius.xs))
+                    .background(accentTint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = c.accent,
-                    modifier = Modifier.size(21.dp),
+                    tint = accentTint,
+                    modifier = Modifier.size(19.dp),
                 )
-                if (badge != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.accent)
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
-                    ) {
-                        Text(badge, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = c.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -616,11 +639,11 @@ private fun RecentThumbnailCard(
     onClick: () -> Unit,
 ) {
     val c = LocalStudioColors.current
-    val isAudio = file.ext.lowercase() in setOf("mp3", "m4a", "wav", "flac", "ogg", "opus", "aac")
+    val isAudio = file.ext.lowercase() in HOME_AUDIO_EXTS
     with(sharedTransitionScope) {
         Column(
             modifier = Modifier
-                .width(146.dp)
+                .width(148.dp)
                 .clickable(onClick = onClick),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -646,7 +669,7 @@ private fun RecentThumbnailCard(
                             .fillMaxWidth()
                             .height(34.dp)
                             .align(Alignment.BottomCenter)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0B0D12)))),
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, c.mediaScrimBottom))),
                     )
                 }
                 val badgeBg = if (isAudio) c.surface.copy(alpha = 0.92f) else Color.Transparent

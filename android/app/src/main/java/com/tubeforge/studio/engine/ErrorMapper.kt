@@ -42,7 +42,7 @@ object ErrorMapper {
                     kind = FriendlyErrorKind.OFFLINE,
                     title = "You're offline",
                     message = "Check your connection and try again.",
-                    actionLabel = "Retry",
+                    actionLabel = "Try again",
                 )
 
             "wi-fi only" in lower || "wifi only" in lower ->
@@ -83,9 +83,9 @@ object ErrorMapper {
                 "site isn't supported" in lower ->
                 FriendlyError(
                     kind = FriendlyErrorKind.UNSUPPORTED_SITE,
-                    title = "This link isn't supported",
+                    title = "This link isn't supported yet",
                     message = "Try a public YouTube, Instagram, Facebook, or direct media page link.",
-                    actionLabel = "Done",
+                    actionLabel = "Close",
                 )
 
             listOf("private", "login", "sign in", "cookies", "members-only", "requires authentication", "401", "checkpoint", "account is private")
@@ -94,7 +94,7 @@ object ErrorMapper {
                     kind = FriendlyErrorKind.PRIVATE_CONTENT,
                     title = "This post is private",
                     message = "Only public links can be saved. Posts that require sign-in aren't accessible.",
-                    actionLabel = "Done",
+                    actionLabel = "Close",
                 )
 
             "429" in lower || "rate-limit" in lower || "rate limit" in lower || "too many requests" in lower ->
@@ -102,7 +102,7 @@ object ErrorMapper {
                     kind = FriendlyErrorKind.RATE_LIMITED,
                     title = "Too many requests",
                     message = "This site asked us to slow down. Wait a minute and try again.",
-                    actionLabel = "Retry",
+                    actionLabel = "Try again",
                 )
 
             "permission" in lower || "access denied" in lower ->
@@ -118,7 +118,7 @@ object ErrorMapper {
                     kind = FriendlyErrorKind.FAILED,
                     title = "Connection timed out",
                     message = "The site took too long to respond. Try again on a stronger connection.",
-                    actionLabel = "Retry",
+                    actionLabel = "Try again",
                 )
 
             "audio mode requires" in lower || "is an image" in lower || "no audio stream" in lower ->
@@ -132,9 +132,9 @@ object ErrorMapper {
             else ->
                 FriendlyError(
                     kind = FriendlyErrorKind.FAILED,
-                    title = "Couldn't save this file",
+                    title = "Couldn't load this media",
                     message = cleanSummary(rawMessage),
-                    actionLabel = "Retry",
+                    actionLabel = "Try again",
                 )
         }
     }

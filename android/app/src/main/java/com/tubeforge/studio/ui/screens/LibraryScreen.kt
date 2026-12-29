@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -90,9 +91,9 @@ import com.tubeforge.studio.data.NON_CONVERTIBLE_EXTS
 import com.tubeforge.studio.data.formatBytes
 import com.tubeforge.studio.ui.TubeForgeUiState
 import com.tubeforge.studio.ui.components.EmptyStateView
-import com.tubeforge.studio.ui.components.GlassSurface
 import com.tubeforge.studio.ui.components.LocalMediaThumbnail
 import com.tubeforge.studio.ui.components.SectionHeader
+import com.tubeforge.studio.ui.components.StudioBottomSheetOverlay
 import com.tubeforge.studio.ui.components.StudioCard
 import com.tubeforge.studio.ui.components.StudioChip
 import com.tubeforge.studio.ui.components.StudioIconButton
@@ -169,6 +170,7 @@ fun LibraryScreen(
             matchesFilter && matchesQuery
         }
         when (state.librarySort) {
+            "oldest" -> list.sortedBy { it.createdAt }
             "name" -> list.sortedBy { it.filename.lowercase() }
             "size" -> list.sortedByDescending { it.sizeBytes }
             else -> list.sortedByDescending { it.createdAt }
@@ -176,7 +178,7 @@ fun LibraryScreen(
     }
 
     val grouped = remember(filtered, state.librarySort) {
-        if (state.librarySort != "newest") {
+        if (state.librarySort != "newest" && state.librarySort != "oldest") {
             listOf("" to filtered)
         } else {
             val today = LocalDate.now()
@@ -248,8 +250,8 @@ fun LibraryScreen(
                         deleteConfirmTarget = null
                     },
                     shape = RoundedCornerShape(StudioRadius.sm),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = Color.White),
-                ) { Text("Delete") }
+                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = c.onAccent),
+                ) { Text("Delete file") }
             },
             dismissButton = {
                 TextButton(onClick = { deleteConfirmTarget = null }) { Text("Cancel", color = c.textSecondary) }
@@ -286,10 +288,11 @@ fun LibraryScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
+    Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
                 top = StudioSpace.topBarHeight + 56.dp,
@@ -360,15 +363,31 @@ fun LibraryScreen(
 
             if (filtered.isEmpty()) {
                 item {
+                    val emptyQuery = state.libraryQueryDebounced.isNotBlank()
+                    val filteredOut = state.libraryFilter != "all"
+                    val (title, subtitle, actionLabel) = when {
+                        state.files.isEmpty() -> Triple(
+                            "Nothing saved yet",
+                            "Downloads, audio, photos, and converted files appear here.",
+                            "Convert media",
+                        )
+                        emptyQuery -> Triple(
+                            "No matches found",
+                            "No files match \"${state.libraryQueryDebounced.trim()}\".",
+                            "Clear search",
+                        )
+                        filteredOut -> Triple(
+                            "Nothing in this filter",
+                            "Try switching to All to see all saved media.",
+                            "Show all",
+                        )
+                        else -> Triple("Nothing here yet", "Save a file to see it here.", "Show all")
+                    }
                     EmptyStateView(
                         icon = Icons.Rounded.FolderOpen,
-                        title = if (state.files.isEmpty()) "Your saved media will appear here" else "No matches found",
-                        subtitle = if (state.files.isEmpty()) {
-                            "Downloads, photos, audio, and converted files are organized here automatically."
-                        } else {
-                            "Try another keyword or clear your active filter."
-                        },
-                        actionLabel = if (state.files.isEmpty()) "Convert a file" else "Clear search",
+                        title = title,
+                        subtitle = subtitle,
+                        actionLabel = actionLabel,
                         onAction = {
                             if (state.files.isEmpty()) onOpenConverter(null)
                             else {
@@ -477,7 +496,12 @@ fun LibraryScreen(
                             onClick = { sortMenuOpen = true },
                         )
                         DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                            listOf("newest" to "Newest first", "name" to "Name", "size" to "Largest first").forEach { (key, label) ->
+                            listOf(
+                                "newest" to "Newest first",
+                                "oldest" to "Oldest first",
+                                "name" to "Name",
+                                "size" to "File size",
+                            ).forEach { (key, label) ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
@@ -508,10 +532,11 @@ fun LibraryScreen(
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
-            GlassSurface(
+            Surface(
                 shape = RoundedCornerShape(StudioRadius.lg),
-                strong = true,
-                shadowElevation = 10.dp,
+                color = c.surface,
+                border = BorderStroke(1.dp, c.border),
+                shadowElevation = 8.dp,
             ) {
                 Row(
                     modifier = Modifier
@@ -528,11 +553,11 @@ fun LibraryScreen(
                     Button(
                         onClick = { deleteSelectedConfirm = true },
                         shape = RoundedCornerShape(StudioRadius.sm),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = c.onAccent),
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete")
+                        Text("Delete files")
                     }
                 }
             }
@@ -630,7 +655,7 @@ private fun LibraryItemRow(
                                 .padding(4.dp)
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .background(if (selected) c.accent else Color(0x990B0D12))
+                                .background(if (selected) c.accent else c.mediaSelectBg)
                                 .border(1.5.dp, Color.White, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -669,7 +694,7 @@ private fun LibraryItemRow(
                             DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; onShare() })
                             DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; onRename() })
                             if (canConvert) {
-                                DropdownMenuItem(text = { Text("Convert") }, onClick = { menuOpen = false; onConvert() })
+                                DropdownMenuItem(text = { Text("Convert media") }, onClick = { menuOpen = false; onConvert() })
                             }
                             DropdownMenuItem(
                                 text = { Text("Delete file", color = c.danger) },
@@ -733,7 +758,7 @@ private fun LibraryGridTile(
                             .fillMaxWidth()
                             .height(34.dp)
                             .align(Alignment.BottomCenter)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0B0D12)))),
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, c.mediaScrimBottom))),
                     )
                 }
                 val badgeBg = if (isAudio) c.surface.copy(alpha = 0.92f) else Color.Transparent
@@ -760,7 +785,7 @@ private fun LibraryGridTile(
                             .padding(8.dp)
                             .size(24.dp)
                             .clip(CircleShape)
-                            .background(if (selected) c.accent else Color(0x880B0D12))
+                            .background(if (selected) c.accent else c.mediaSelectBg)
                             .border(1.5.dp, Color.White, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -805,171 +830,122 @@ private fun MediaDetailsSheet(
     val c = LocalStudioColors.current
     val reducedMotion = LocalReducedMotion.current
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(visible = file != null, enter = fadeIn(tween(150)), exit = fadeOut(tween(130))) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(c.scrim)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            )
-        }
+    StudioBottomSheetOverlay(
+        visible = file != null,
+        onDismiss = onDismiss,
+        title = "File details",
+        closeContentDescription = "Close details",
+    ) {
+        file?.let { rec ->
+            val canConvert = rec.ext.lowercase() !in NON_CONVERTIBLE_EXTS
+            val missing = diskFile == null || !diskFile.exists()
 
-        AnimatedVisibility(
-            visible = file != null,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = if (reducedMotion) fadeIn(tween(150)) else slideInVertically(StudioMotion.sheetSpring()) { it / 2 } + fadeIn(tween(150)),
-            exit = if (reducedMotion) fadeOut(tween(130)) else slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(130)),
-        ) {
-            file?.let { rec ->
-                val canConvert = rec.ext.lowercase() !in NON_CONVERTIBLE_EXTS
-                val missing = diskFile == null || !diskFile.exists()
-                GlassSurface(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(StudioSpace.md),
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = StudioSpace.sm, vertical = StudioSpace.sm)
-                        .navigationBarsPadding(),
-                    shape = RoundedCornerShape(StudioRadius.sheet),
-                    strong = true,
-                    shadowElevation = 16.dp,
+                        .size(width = 76.dp, height = 56.dp)
+                        .clip(RoundedCornerShape(StudioRadius.sm))
+                        .background(c.surfaceSubtle),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(StudioSpace.lg),
-                        verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+                    LocalMediaThumbnail(file = rec, diskFile = diskFile, modifier = Modifier.fillMaxSize())
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = rec.filename.substringBeforeLast('.'),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${rec.ext.uppercase()} · ${formatBytes(rec.sizeBytes)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                    )
+                }
+            }
+
+            if (missing) {
+                Text(
+                    text = "This file is missing from device storage. You can delete this stale entry.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.danger,
+                )
+            }
+
+            StudioCard(elevated = true) {
+                Column(
+                    modifier = Modifier.padding(StudioSpace.base),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MetaDetailRow("File name", rec.filename)
+                    MetaDetailRow("Format", rec.ext.uppercase())
+                    MetaDetailRow("Size", formatBytes(rec.sizeBytes))
+                    rec.probe?.durationString?.let { MetaDetailRow("Duration", it) }
+                    rec.probe?.let { p ->
+                        if (p.width != null && p.height != null) {
+                            MetaDetailRow("Resolution", "${p.width}×${p.height}")
+                        }
+                        p.bitrateKbps?.let { MetaDetailRow("Bitrate", "$it kbps") }
+                    }
+                    MetaDetailRow("Source", rec.source.replaceFirstChar { it.uppercase() })
+                    MetaDetailRow("Downloads folder", "Downloads/$saveFolder")
+                    formatCreatedAt(rec.createdAt)?.let { MetaDetailRow("Saved on", it) }
+                }
+            }
+
+            if (!missing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onPlay,
+                        shape = RoundedCornerShape(StudioRadius.input),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     ) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(width = 36.dp, height = 4.dp)
-                                    .clip(CircleShape)
-                                    .background(c.borderStrong),
-                            )
-                            StudioIconButton(
-                                icon = Icons.Rounded.Close,
-                                contentDescription = "Close details",
-                                tint = c.textMuted,
-                                onClick = onDismiss,
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                            )
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Open", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onSave,
+                        shape = RoundedCornerShape(StudioRadius.input),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save to device")
+                    }
+                }
+            }
+
+            HorizontalDivider(color = c.border)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row {
+                    if (!missing) {
+                        TextButton(onClick = onShare) {
+                            Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(16.dp), tint = c.textSecondary)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Share", color = c.textSecondary)
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(StudioSpace.md),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 76.dp, height = 56.dp)
-                                    .clip(RoundedCornerShape(StudioRadius.sm))
-                                    .background(c.surfaceSubtle),
-                            ) {
-                                LocalMediaThumbnail(file = rec, diskFile = diskFile, modifier = Modifier.fillMaxSize())
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = rec.filename.substringBeforeLast('.'),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = c.textPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${rec.ext.uppercase()} · ${formatBytes(rec.sizeBytes)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = c.textSecondary,
-                                )
-                            }
-                        }
-
-                        if (missing) {
-                            Text(
-                                text = "This file is missing from device storage. You can delete this stale entry.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.danger,
-                            )
-                        }
-
-                        StudioCard(elevated = true) {
-                            Column(
-                                modifier = Modifier.padding(StudioSpace.base),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                MetaDetailRow("File name", rec.filename)
-                                MetaDetailRow("Format", rec.ext.uppercase())
-                                MetaDetailRow("Size", formatBytes(rec.sizeBytes))
-                                rec.probe?.durationString?.let { MetaDetailRow("Duration", it) }
-                                rec.probe?.let { p ->
-                                    if (p.width != null && p.height != null) {
-                                        MetaDetailRow("Resolution", "${p.width}×${p.height}")
-                                    }
-                                    p.bitrateKbps?.let { MetaDetailRow("Bitrate", "$it kbps") }
-                                }
-                                MetaDetailRow("Source", rec.source.replaceFirstChar { it.uppercase() })
-                                MetaDetailRow("Export folder", "Downloads/$saveFolder")
-                                formatCreatedAt(rec.createdAt)?.let { MetaDetailRow("Saved on", it) }
-                            }
-                        }
-
-                        if (!missing) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
-                                    onClick = onPlay,
-                                    shape = RoundedCornerShape(StudioRadius.md),
-                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Open", fontWeight = FontWeight.SemiBold)
-                                }
-                                OutlinedButton(
-                                    onClick = onSave,
-                                    shape = RoundedCornerShape(StudioRadius.md),
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Export")
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = c.border)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row {
-                                if (!missing) {
-                                    TextButton(onClick = onShare) {
-                                        Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(16.dp), tint = c.textSecondary)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Share", color = c.textSecondary)
-                                    }
-                                    if (canConvert) {
-                                        TextButton(onClick = onConvert) { Text("Convert", color = c.accent) }
-                                    } else {
-                                        TextButton(onClick = onRename) { Text("Rename", color = c.textSecondary) }
-                                    }
-                                }
-                            }
-                            TextButton(onClick = onDelete) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = c.danger, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Delete file", color = c.danger)
-                            }
+                        if (canConvert) {
+                            TextButton(onClick = onConvert) { Text("Convert media", color = c.accent) }
+                        } else {
+                            TextButton(onClick = onRename) { Text("Rename", color = c.textSecondary) }
                         }
                     }
+                }
+                TextButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = c.danger, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Delete file", color = c.danger)
                 }
             }
         }

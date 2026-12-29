@@ -35,11 +35,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
@@ -101,6 +103,7 @@ fun StatusSaverScreen(
     onFolderGranted: (Uri) -> Unit,
     onToggleBusiness: (Boolean) -> Unit,
     onFilterChange: (String) -> Unit,
+    onBack: () -> Unit,
     onRefresh: () -> Unit,
     onLoadVideoThumb: suspend (WhatsAppStatusItem) -> Bitmap?,
     onOpenPreview: (WhatsAppStatusItem) -> Unit,
@@ -130,14 +133,15 @@ fun StatusSaverScreen(
     }
     val rows = remember(filtered) { filtered.chunked(2) }
 
-    Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
+    Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
                 top = StudioSpace.topBarHeight + 56.dp,
-                bottom = StudioSpace.tabBarHeight + if (selecting) 124.dp else 64.dp,
+                bottom = if (selecting) 112.dp else 44.dp,
                 start = StudioSpace.screen,
                 end = StudioSpace.screen,
             ),
@@ -186,8 +190,8 @@ fun StatusSaverScreen(
                     rows.isEmpty() -> item {
                         EmptyStateView(
                             icon = Icons.Rounded.PhotoLibrary,
-                            title = "No statuses found",
-                            subtitle = "View a status inside ${if (state.waIsBusiness) "WhatsApp Business" else "WhatsApp"} first, then tap Refresh. Saved items appear in your Downloads folder.",
+                            title = "No statuses available",
+                            subtitle = "View a status in ${if (state.waIsBusiness) "WhatsApp Business" else "WhatsApp"}, then return here and refresh.",
                             actionLabel = "Refresh",
                             onAction = onRefresh,
                         )
@@ -227,13 +231,17 @@ fun StatusSaverScreen(
             }
         }
 
-        // Floating frosted top bar (switches cleanly into selection header when multi-selecting)
+        // Grounded top bar with explicit title & Back navigation
         StudioTopBar(
-            title = if (selecting) "${state.waSelectedIds.size} selected" else "Status",
+            title = if (selecting) "${state.waSelectedIds.size} selected" else "WhatsApp Status",
             modifier = Modifier.align(Alignment.TopCenter),
-            navigationIcon = if (selecting) {
-                { StudioIconButton(Icons.Rounded.Close, "Clear selection", onClearSelection) }
-            } else null,
+            navigationIcon = {
+                if (selecting) {
+                    StudioIconButton(Icons.Rounded.Close, "Clear selection", onClearSelection)
+                } else {
+                    StudioIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Home", onBack)
+                }
+            },
             actions = {
                 if (!selecting && state.waHasPermission) {
                     StudioIconButton(
@@ -246,13 +254,13 @@ fun StatusSaverScreen(
             },
         )
 
-        // Floating glass multi-select save bar
+        // Multi-select save bar (no bottom nav on this focused screen)
         AnimatedVisibility(
             visible = selecting,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = StudioSpace.tabBarHeight + 24.dp, start = StudioSpace.base, end = StudioSpace.base),
+                .padding(bottom = StudioSpace.base, start = StudioSpace.screen, end = StudioSpace.screen),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
@@ -310,9 +318,9 @@ private fun FolderGuideCard(
             ) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = c.accent, modifier = Modifier.size(24.dp))
             }
-            Text("One-time folder access", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Text("Allow access to view available statuses", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
             Text(
-                text = "Because Android restricts access to other apps' folders, you need to confirm $appLabel's status folder once. Files stay private on your device.",
+                text = "TubeForge needs one-time access to the $appLabel status folder to display statuses available on your device. Everything stays private locally.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
             )
@@ -404,7 +412,7 @@ private fun StatusThumbTile(
                         .align(Alignment.Center)
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xA60B0D12)),
+                        .background(c.mediaChipBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
@@ -423,7 +431,7 @@ private fun StatusThumbTile(
                     .fillMaxWidth()
                     .height(42.dp)
                     .align(Alignment.BottomCenter)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB0B0D12)))),
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, c.mediaScrimBottom))),
             )
             Text(
                 text = formatBytes(item.sizeBytes),
@@ -440,7 +448,7 @@ private fun StatusThumbTile(
                         .padding(8.dp)
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(if (selected) c.accent else Color(0x880B0D12))
+                        .background(if (selected) c.accent else c.mediaSelectBg)
                         .border(1.5.dp, Color.White, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {

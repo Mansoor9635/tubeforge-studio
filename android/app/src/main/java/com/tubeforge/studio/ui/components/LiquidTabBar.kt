@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -77,11 +78,13 @@ fun LiquidTabBar(
         modifier = modifier
             .fillMaxWidth()
             .background(c.navContainer),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         HorizontalDivider(color = c.border, thickness = 0.8.dp)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = StudioSpace.maxContentWidth)
                 .navigationBarsPadding()
                 .height(StudioSpace.tabBarHeight)
                 .padding(horizontal = 6.dp),

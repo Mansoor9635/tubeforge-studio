@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -70,11 +71,11 @@ import com.tubeforge.studio.data.formatBytes
 import com.tubeforge.studio.engine.ErrorMapper
 import com.tubeforge.studio.ui.TubeForgeUiState
 import com.tubeforge.studio.ui.components.EmptyStateView
-import com.tubeforge.studio.ui.components.GlassSurface
 import com.tubeforge.studio.ui.components.PlatformTag
 import com.tubeforge.studio.ui.components.SectionHeader
 import com.tubeforge.studio.ui.components.SlimProgressBar
 import com.tubeforge.studio.ui.components.StatusBadge
+import com.tubeforge.studio.ui.components.StudioBottomSheetOverlay
 import com.tubeforge.studio.ui.components.StudioCard
 import com.tubeforge.studio.ui.components.StudioChip
 import com.tubeforge.studio.ui.components.StudioIconButton
@@ -122,10 +123,11 @@ fun DownloadsScreen(
     val filter = state.downloadsFilter
     val hasAny = state.jobs.any { it.status != "cancelled" }
 
-    Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
+    Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
                 top = StudioSpace.topBarHeight + 56.dp,
@@ -137,13 +139,12 @@ fun DownloadsScreen(
         ) {
             if (hasAny) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val activeCount = active.size + waiting.size
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
+                        val activeCount = active.size + waiting.size + paused.size
                         val chips = listOf(
                             "all" to "All",
                             "active" to if (activeCount > 0) "Active ($activeCount)" else "Active",
-                            "paused" to if (paused.isNotEmpty()) "Paused (${paused.size})" else "Paused",
-                            "completed" to if (completed.isNotEmpty()) "Done (${completed.size})" else "Done",
+                            "completed" to if (completed.isNotEmpty()) "Completed (${completed.size})" else "Completed",
                             "failed" to if (failed.isNotEmpty()) "Failed (${failed.size})" else "Failed",
                         )
                         items(chips, key = { it.first }) { (key, label) ->
@@ -161,16 +162,16 @@ fun DownloadsScreen(
                 item {
                     EmptyStateView(
                         icon = Icons.Rounded.Download,
-                        title = "Nothing downloading yet",
-                        subtitle = "Paste a link on Home and your progress will show up here.",
-                        actionLabel = "Paste a link",
+                        title = "No downloads yet",
+                        subtitle = "Paste a link from Home to save your first media file.",
+                        actionLabel = "Go to Home",
                         onAction = onGoHome,
                     )
                 }
             } else {
                 val showActive = (filter == "all" || filter == "active") && active.isNotEmpty()
                 val showWaiting = (filter == "all" || filter == "active") && waiting.isNotEmpty()
-                val showPaused = (filter == "all" || filter == "paused") && paused.isNotEmpty()
+                val showPaused = (filter == "all" || filter == "active" || filter == "paused") && paused.isNotEmpty()
                 val showFailed = (filter == "all" || filter == "failed") && failed.isNotEmpty()
                 val showCompleted = (filter == "all" || filter == "completed") && completed.isNotEmpty()
                 val anyVisible = showActive || showWaiting || showPaused || showFailed || showCompleted
@@ -367,7 +368,7 @@ private fun JobProgressRow(
             when {
                 isFailed -> StudioIconButton(
                     icon = Icons.Rounded.Refresh,
-                    contentDescription = "Retry download",
+                    contentDescription = "Try again",
                     tint = c.accent,
                     onClick = onRetry,
                 )
@@ -430,7 +431,7 @@ private fun CompletedJobRow(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Saved successfully",
+                        contentDescription = "Download complete",
                         tint = c.success,
                         modifier = Modifier.size(13.dp),
                     )
@@ -505,173 +506,124 @@ private fun DownloadDetailsSheet(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(visible = job != null, enter = fadeIn(tween(150)), exit = fadeOut(tween(130))) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(c.scrim)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            )
-        }
+    StudioBottomSheetOverlay(
+        visible = job != null,
+        onDismiss = onDismiss,
+        title = "Download details",
+        closeContentDescription = "Close details",
+    ) {
+        job?.let { item ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(StudioSpace.md),
+            ) {
+                JobThumb(job = item)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = item.outputFilename?.substringBeforeLast('.') ?: item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PlatformTag(platform = item.platform)
+                        val statusTint = when (item.status) {
+                            "completed" -> c.success
+                            "failed" -> c.danger
+                            "paused" -> c.warning
+                            else -> c.accent
+                        }
+                        val statusLabel = if (item.status == "completed") "Download complete" else item.status.replaceFirstChar { it.uppercase() }
+                        StatusBadge(text = statusLabel, tint = statusTint)
+                    }
+                }
+            }
 
-        AnimatedVisibility(
-            visible = job != null,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = if (reducedMotion) fadeIn(tween(150)) else slideInVertically(StudioMotion.sheetSpring()) { it / 2 } + fadeIn(tween(150)),
-            exit = if (reducedMotion) fadeOut(tween(130)) else slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(130)),
-        ) {
-            job?.let { item ->
-                GlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = StudioSpace.sm, vertical = StudioSpace.sm)
-                        .navigationBarsPadding(),
-                    shape = RoundedCornerShape(StudioRadius.sheet),
-                    strong = true,
-                    shadowElevation = 16.dp,
+            if (item.status == "failed" && !item.error.isNullOrBlank()) {
+                Text(
+                    text = ErrorMapper.mapMessage(item.error).message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.danger,
+                )
+            }
+
+            StudioCard(elevated = true) {
+                Column(
+                    modifier = Modifier.padding(StudioSpace.base),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(StudioSpace.lg),
-                        verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+                    DetailRow("Format", item.targetFormat.uppercase())
+                    if (item.mode == "video") {
+                        DetailRow("Quality", if (item.quality == "best") "Best available" else "${item.quality}p")
+                    } else {
+                        DetailRow("Audio bitrate", item.audioBitrate)
+                    }
+                    DetailRow("File size", formatBytes(item.outputSizeBytes ?: item.sourceSizeBytes))
+                    item.outputFilename?.let { DetailRow("File name", it) }
+                    DetailRow("Saved folder", "Downloads/$saveFolder")
+                    formatTimestamp(item.updatedAt)?.let { DetailRow("Updated", it) }
+                }
+            }
+
+            if (item.status == "completed") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onPlay,
+                        shape = RoundedCornerShape(StudioRadius.input),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     ) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(width = 36.dp, height = 4.dp)
-                                    .clip(CircleShape)
-                                    .background(c.borderStrong),
-                            )
-                            StudioIconButton(
-                                icon = Icons.Rounded.Close,
-                                contentDescription = "Close details",
-                                tint = c.textMuted,
-                                onClick = onDismiss,
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                            )
-                        }
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onSave,
+                        shape = RoundedCornerShape(StudioRadius.input),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save to device")
+                    }
+                }
+            } else if (item.status == "failed" || item.isPaused) {
+                Button(
+                    onClick = if (item.status == "failed") onRetry else onResume,
+                    shape = RoundedCornerShape(StudioRadius.input),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Text(if (item.status == "failed") "Try again" else "Resume download", fontWeight = FontWeight.SemiBold)
+                }
+            } else if (item.isActive && item.kind != "media_conversion") {
+                OutlinedButton(
+                    onClick = onPause,
+                    shape = RoundedCornerShape(StudioRadius.input),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) { Text("Pause download") }
+            }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(StudioSpace.md),
-                        ) {
-                            JobThumb(job = item)
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = item.outputFilename?.substringBeforeLast('.') ?: item.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = c.textPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    PlatformTag(platform = item.platform)
-                                    val statusTint = when (item.status) {
-                                        "completed" -> c.success
-                                        "failed" -> c.danger
-                                        "paused" -> c.warning
-                                        else -> c.accent
-                                    }
-                                    StatusBadge(text = item.status.replaceFirstChar { it.uppercase() }, tint = statusTint)
-                                }
-                            }
-                        }
+            HorizontalDivider(color = c.border)
 
-                        if (item.status == "failed" && !item.error.isNullOrBlank()) {
-                            Text(
-                                text = ErrorMapper.mapMessage(item.error).message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.danger,
-                            )
-                        }
-
-                        StudioCard(elevated = true) {
-                            Column(
-                                modifier = Modifier.padding(StudioSpace.base),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                DetailRow("Format", item.targetFormat.uppercase())
-                                if (item.mode == "video") {
-                                    DetailRow("Quality", if (item.quality == "best") "Best available" else "${item.quality}p")
-                                } else {
-                                    DetailRow("Audio quality", item.audioBitrate)
-                                }
-                                DetailRow("File size", formatBytes(item.outputSizeBytes ?: item.sourceSizeBytes))
-                                item.outputFilename?.let { DetailRow("File name", it) }
-                                DetailRow("Saved folder", "Downloads/$saveFolder")
-                                formatTimestamp(item.updatedAt)?.let { DetailRow("Updated", it) }
-                            }
-                        }
-
-                        if (item.status == "completed") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
-                                    onClick = onPlay,
-                                    shape = RoundedCornerShape(StudioRadius.md),
-                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Play", fontWeight = FontWeight.SemiBold)
-                                }
-                                OutlinedButton(
-                                    onClick = onSave,
-                                    shape = RoundedCornerShape(StudioRadius.md),
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Export")
-                                }
-                            }
-                        } else if (item.status == "failed" || item.isPaused) {
-                            Button(
-                                onClick = if (item.status == "failed") onRetry else onResume,
-                                shape = RoundedCornerShape(StudioRadius.md),
-                                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                            ) {
-                                Text(if (item.status == "failed") "Retry download" else "Resume download", fontWeight = FontWeight.SemiBold)
-                            }
-                        } else if (item.isActive && item.kind != "media_conversion") {
-                            OutlinedButton(
-                                onClick = onPause,
-                                shape = RoundedCornerShape(StudioRadius.md),
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                            ) { Text("Pause download") }
-                        }
-
-                        HorizontalDivider(color = c.border)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(onClick = onRemoveHistory) {
-                                Text("Remove from history", color = c.textSecondary)
-                            }
-                            if (item.status == "completed" && item.outputFileId != null) {
-                                TextButton(onClick = { confirmDeleteFile = true }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = c.danger, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Delete file", color = c.danger)
-                                }
-                            } else if (item.status == "completed") {
-                                TextButton(onClick = onShare) {
-                                    Text("Share", color = c.accent)
-                                }
-                            }
-                        }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onRemoveHistory) {
+                    Text("Remove from history", color = c.textSecondary)
+                }
+                if (item.status == "completed" && item.outputFileId != null) {
+                    TextButton(onClick = { confirmDeleteFile = true }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = c.danger, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Delete file", color = c.danger)
+                    }
+                } else if (item.status == "completed") {
+                    TextButton(onClick = onShare) {
+                        Text("Share", color = c.accent)
                     }
                 }
             }

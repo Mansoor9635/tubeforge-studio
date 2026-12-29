@@ -1,34 +1,48 @@
 package com.tubeforge.studio.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
@@ -38,7 +52,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +65,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -301,7 +318,7 @@ fun PlatformTag(
         "whatsapp" -> "WhatsApp" to c.whatsapp
         else -> platform.replaceFirstChar { it.uppercase() }.ifBlank { "Web" } to c.accent
     }
-    val bg = if (darkOverlay) Color(0xB80B0D12) else c.surfaceSubtle
+    val bg = if (darkOverlay) c.mediaChipBg else c.surfaceSubtle
     val fg = if (darkOverlay) Color.White else c.textPrimary
     Row(
         modifier = modifier
@@ -537,6 +554,140 @@ fun SectionHeader(
                     style = MaterialTheme.typography.labelLarge,
                     color = c.accent,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Shared modal bottom sheet used across Preview, Convert media, Download Details, and Media Details.
+ * Handles scrim, swipe-to-dismiss, drag handle, safe areas, keyboard insets, and tablet max width.
+ */
+@Composable
+fun StudioBottomSheetOverlay(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    closeContentDescription: String = "Close sheet",
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = LocalStudioColors.current
+    val reducedMotion = LocalReducedMotion.current
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(StudioMotion.fastMs)),
+            exit = fadeOut(tween(StudioMotion.fastMs)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(c.scrim)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = if (reducedMotion) fadeIn(tween(150)) else slideInVertically(StudioMotion.sheetSpring()) { it / 2 } + fadeIn(tween(160)),
+            exit = if (reducedMotion) fadeOut(tween(120)) else slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(140)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding(),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = StudioSpace.maxContentWidth)
+                        .padding(horizontal = StudioSpace.sm, vertical = StudioSpace.sm)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (dragAccum > 140f) onDismiss()
+                                    dragAccum = 0f
+                                },
+                                onDragCancel = { dragAccum = 0f },
+                            ) { _, dy -> if (dy > 0) dragAccum += dy }
+                        },
+                    shape = RoundedCornerShape(StudioRadius.sheet),
+                    color = c.surface,
+                    border = BorderStroke(1.dp, c.border),
+                    shadowElevation = if (c.isDark) 12.dp else 6.dp,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = StudioSpace.screen, vertical = StudioSpace.md),
+                        verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
+                    ) {
+                        // Centered drag handle on top, then optional title + close row
+                        if (!title.isNullOrBlank()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(StudioSpace.xs),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 36.dp, height = 4.dp)
+                                        .clip(CircleShape)
+                                        .background(c.borderStrong),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = c.textPrimary,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .semantics { heading() },
+                                    )
+                                    StudioIconButton(
+                                        icon = Icons.Rounded.Close,
+                                        contentDescription = closeContentDescription,
+                                        tint = c.textMuted,
+                                        onClick = onDismiss,
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(width = 36.dp, height = 4.dp)
+                                        .clip(CircleShape)
+                                        .background(c.borderStrong),
+                                )
+                                StudioIconButton(
+                                    icon = Icons.Rounded.Close,
+                                    contentDescription = closeContentDescription,
+                                    tint = c.textMuted,
+                                    onClick = onDismiss,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                )
+                            }
+                        }
+                        content()
+                    }
+                }
             }
         }
     }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
@@ -46,7 +45,6 @@ import com.tubeforge.studio.ui.screens.DownloadsScreen
 import com.tubeforge.studio.ui.screens.HomeScreen
 import com.tubeforge.studio.ui.screens.LibraryScreen
 import com.tubeforge.studio.ui.screens.MediaViewerScreen
-import com.tubeforge.studio.ui.screens.OnboardingScreen
 import com.tubeforge.studio.ui.screens.PreviewSheetOverlay
 import com.tubeforge.studio.ui.screens.SettingsScreen
 import com.tubeforge.studio.ui.screens.StatusSaverScreen
@@ -83,14 +81,6 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
         }
     }
 
-    if (!state.onboardingDone) {
-        OnboardingScreen(
-            isEngineReady = state.health?.ytDlpAvailable == true && state.health?.ffmpegAvailable == true,
-            onDone = viewModel::completeOnboarding,
-        )
-        return
-    }
-
     // Predictive back handling across sheets, details, selection & tabs
     BackHandler(enabled = state.detailsJobId != null) { viewModel.closeJobDetails() }
     BackHandler(enabled = state.detailsFileId != null) { viewModel.closeFileDetails() }
@@ -109,7 +99,6 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
         listOf(
             NavTabSpec(AppTab.HOME, Icons.Rounded.Home, "Home"),
             NavTabSpec(AppTab.DOWNLOADS, Icons.Rounded.Download, "Downloads"),
-            NavTabSpec(AppTab.STATUS, Icons.Rounded.Explore, "Status"),
             NavTabSpec(AppTab.LIBRARY, Icons.Rounded.Folder, "Library"),
             NavTabSpec(AppTab.SETTINGS, Icons.Rounded.Settings, "Settings"),
         )
@@ -178,6 +167,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             onFolderGranted = viewModel::onWaFolderGranted,
                             onToggleBusiness = viewModel::toggleWaBusiness,
                             onFilterChange = viewModel::setWaFilter,
+                            onBack = { viewModel.selectTab(AppTab.HOME) },
                             onRefresh = viewModel::refreshWaStatuses,
                             onLoadVideoThumb = viewModel::loadWaVideoThumb,
                             onOpenPreview = viewModel::openStatusInViewer,
@@ -230,8 +220,12 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                 }
             }
 
-            // Grounded bottom navigation bar (hidden behind viewer and modal detail sheets)
-            if (state.viewerTarget == null && state.detailsJobId == null && state.detailsFileId == null) {
+            // Grounded 4-tab bottom navigation bar (hidden in focused/immersive views)
+            if (state.viewerTarget == null &&
+                state.detailsJobId == null &&
+                state.detailsFileId == null &&
+                state.activeTab != AppTab.STATUS
+            ) {
                 LiquidTabBar(
                     tabs = navTabs,
                     selectedTab = state.activeTab,

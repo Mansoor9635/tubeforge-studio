@@ -17,13 +17,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -38,7 +52,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -88,6 +104,7 @@ fun SettingsScreen(
     val health = state.health
     var editFolderDialog by remember { mutableStateOf(false) }
     var folderDraft by remember(state.saveFolder) { mutableStateOf(state.saveFolder) }
+    var confirmClearCache by remember { mutableStateOf(false) }
     var notifEnabled by remember { mutableStateOf(DownloadNotifications.canPostNotifications(context)) }
 
     DisposableEffect(lifecycleOwner) {
@@ -104,15 +121,15 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { editFolderDialog = false },
             containerColor = c.surface,
-            title = { Text("Save folder", color = c.textPrimary) },
+            title = { Text("Save location", color = c.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Inside your phone's Downloads folder.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    Text("Subfolder inside your device's Downloads folder.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     OutlinedTextField(
                         value = folderDraft,
                         onValueChange = { folderDraft = it },
                         singleLine = true,
-                        shape = RoundedCornerShape(StudioRadius.sm),
+                        shape = RoundedCornerShape(StudioRadius.input),
                         colors = studioTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -125,7 +142,7 @@ fun SettingsScreen(
                         editFolderDialog = false
                     },
                     shape = RoundedCornerShape(StudioRadius.sm),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                 ) { Text("Save") }
             },
             dismissButton = {
@@ -134,10 +151,39 @@ fun SettingsScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
+    if (confirmClearCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCache = false },
+            containerColor = c.surface,
+            title = { Text("Clear temporary files?", color = c.textPrimary) },
+            text = {
+                Text(
+                    "This removes leftover temporary download fragments. Your saved media stays untouched.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.textSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmClearCache = false
+                        onClearTempCache()
+                    },
+                    shape = RoundedCornerShape(StudioRadius.sm),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                ) { Text("Clear files") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearCache = false }) { Text("Cancel", color = c.textSecondary) }
+            },
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(c.canvas), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
                 top = StudioSpace.topBarHeight + 56.dp,
@@ -163,6 +209,7 @@ fun SettingsScreen(
                             )
                             HorizontalDivider(color = c.border)
                             SettingSwitchRow(
+                                icon = Icons.Rounded.Palette,
                                 title = "Reduce transparency",
                                 subtitle = "Use solid surfaces on sheets and floating bars.",
                                 checked = state.reduceTransparency,
@@ -198,13 +245,15 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
                         ) {
                             SettingRow(
+                                icon = Icons.Rounded.FolderOpen,
                                 title = "Save location",
                                 value = "Downloads/${state.saveFolder}",
-                                actionLabel = "Edit",
+                                actionLabel = "Change",
                                 onClick = { editFolderDialog = true },
                             )
                             HorizontalDivider(color = c.border)
                             SettingSwitchRow(
+                                icon = Icons.Rounded.Wifi,
                                 title = "Wi-Fi only",
                                 subtitle = "Require Wi-Fi before starting new downloads.",
                                 checked = state.wifiOnly,
@@ -228,17 +277,25 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Playback
+            // 3. Media
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
-                    SectionHeader("Playback")
+                    SectionHeader("Media")
                     StudioCard {
                         Column(
                             modifier = Modifier.padding(StudioSpace.base),
                             verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
                         ) {
-                            Text("Default playback speed", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                            Text("Applied when opening videos and audio inside TubeForge.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(Icons.Rounded.Speed, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                                Column {
+                                    Text("Default playback speed", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                                    Text("Applied when playing videos and audio inside TubeForge.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -266,9 +323,12 @@ fun SettingsScreen(
                             modifier = Modifier.padding(StudioSpace.base),
                             verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Workspace used", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                                Text(formatBytes(state.storageUsageBytes), style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Rounded.Storage, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Workspace used", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                                    Text(formatBytes(state.storageUsageBytes), style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+                                }
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Available on device", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -278,31 +338,35 @@ fun SettingsScreen(
                                 (state.storageUsageBytes.toFloat() / state.deviceTotalBytes.toFloat()).coerceIn(0.01f, 1f)
                             } else 0f
                             SlimProgressBar(progress = pct)
-                            Text(
-                                text = "Clear temporary files",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = c.accent,
+                            Row(
                                 modifier = Modifier
-                                    .clickable(onClick = onClearTempCache)
-                                    .padding(vertical = 4.dp),
-                            )
+                                    .clip(RoundedCornerShape(StudioRadius.xs))
+                                    .clickable { confirmClearCache = true }
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+                                Text("Clear temporary files", style = MaterialTheme.typography.labelLarge, color = c.accent)
+                            }
                         }
                     }
                 }
             }
 
-            // 5. Privacy & Permissions
+            // 5. Notifications & privacy
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
-                    SectionHeader("Privacy & permissions")
+                    SectionHeader("Notifications & privacy")
                     StudioCard {
                         Column(
                             modifier = Modifier.padding(StudioSpace.base),
                             verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
                         ) {
                             SettingRow(
-                                title = "Notifications",
-                                value = if (notifEnabled) "Allowed for progress and finished alerts" else "Off — open settings to enable alerts",
+                                icon = Icons.Rounded.Notifications,
+                                title = "Download notifications",
+                                value = if (notifEnabled) "Allowed for progress and completion alerts" else "Off — open Android settings to enable alerts",
                                 actionLabel = "Manage",
                                 onClick = {
                                     runCatching {
@@ -319,13 +383,20 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("WhatsApp Status folder", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                                    Text(
-                                        if (state.waHasPermission) "Folder access granted" else "Not connected yet",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = c.textSecondary,
-                                    )
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                                    Column {
+                                        Text("WhatsApp Status folder", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                                        Text(
+                                            if (state.waHasPermission) "Folder access granted" else "Not connected yet",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.textSecondary,
+                                        )
+                                    }
                                 }
                                 StatusBadge(
                                     text = if (state.waHasPermission) "Ready" else "Not set",
@@ -333,23 +404,26 @@ fun SettingsScreen(
                                 )
                             }
                             HorizontalDivider(color = c.border)
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Clipboard privacy", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                                Text(
-                                    "TubeForge only reads your clipboard when you tap Paste link.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.textSecondary,
-                                )
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Rounded.PrivacyTip, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Clipboard privacy", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                                    Text(
+                                        "TubeForge only reads your clipboard when you tap Paste link.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.textSecondary,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 6. About & Updates
+            // 6. About
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioSpace.sm)) {
-                    SectionHeader("About & updates")
+                    SectionHeader("About")
                     StudioCard {
                         Column(
                             modifier = Modifier.padding(StudioSpace.base),
@@ -360,16 +434,19 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column {
-                                    Text("TubeForge app", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                                    Text(
-                                        state.availableAppUpdate?.let { "Version ${it.latestVersion} available" } ?: "Version ${state.appVersion}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = c.textSecondary,
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                                    Column {
+                                        Text("TubeForge app", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                                        Text(
+                                            state.availableAppUpdate?.let { "Version ${it.latestVersion} available" } ?: "Version ${state.appVersion}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.textSecondary,
+                                        )
+                                    }
                                 }
                                 StatusBadge(
-                                    text = state.availableAppUpdate?.let { "Update" } ?: "Current",
+                                    text = state.availableAppUpdate?.let { "Update" } ?: "Up to date",
                                     tint = if (state.availableAppUpdate != null) c.accent else c.success,
                                 )
                             }
@@ -382,15 +459,15 @@ fun SettingsScreen(
                             } else if (state.pendingInstallApk != null) {
                                 Button(
                                     onClick = onInstallPendingApk,
-                                    shape = RoundedCornerShape(StudioRadius.md),
-                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                                    shape = RoundedCornerShape(StudioRadius.input),
+                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                                     modifier = Modifier.fillMaxWidth().height(48.dp),
                                 ) { Text("Install update", fontWeight = FontWeight.SemiBold) }
                             } else if (state.availableAppUpdate != null) {
                                 Button(
                                     onClick = onDownloadAppUpdate,
-                                    shape = RoundedCornerShape(StudioRadius.md),
-                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                                    shape = RoundedCornerShape(StudioRadius.input),
+                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                                     modifier = Modifier.fillMaxWidth().height(48.dp),
                                 ) { Text("Download v${state.availableAppUpdate.latestVersion}", fontWeight = FontWeight.SemiBold) }
                             } else {
@@ -429,7 +506,7 @@ fun SettingsScreen(
 
                             state.engineError?.let { err ->
                                 Text(err, style = MaterialTheme.typography.bodySmall, color = c.danger)
-                                TextButton(onClick = onRetryInit) { Text("Retry setup", color = c.accent) }
+                                TextButton(onClick = onRetryInit) { Text("Try again", color = c.accent) }
                             }
 
                             TextButton(
@@ -441,22 +518,25 @@ fun SettingsScreen(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                Text(if (state.isUpdatingYtDlp) "Updating engine..." else "Update download engine", color = c.accent, fontWeight = FontWeight.SemiBold)
+                                Text(if (state.isUpdatingYtDlp) "Updating engine…" else "Update download engine", color = c.accent, fontWeight = FontWeight.SemiBold)
                             }
 
                             HorizontalDivider(color = c.border)
 
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = "Supported: YouTube, Instagram, Facebook, WhatsApp Status, and direct public media links.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.textSecondary,
-                                )
-                                Text(
-                                    text = "Processing runs locally on your device. Save only content you own or have permission to use.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = c.textMuted,
-                                )
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Rounded.Info, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "Supported: YouTube, Instagram, Facebook, WhatsApp Status, and direct public media links.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.textSecondary,
+                                    )
+                                    Text(
+                                        text = "All processing runs locally on your device. Save only media you own or have permission to use.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.textMuted,
+                                    )
+                                }
                             }
                         }
                     }
@@ -470,6 +550,7 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingRow(
+    icon: ImageVector,
     title: String,
     value: String,
     actionLabel: String,
@@ -484,9 +565,16 @@ private fun SettingRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-            Text(value, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                Text(value, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = c.accent)
@@ -495,6 +583,7 @@ private fun SettingRow(
 
 @Composable
 private fun SettingSwitchRow(
+    icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -508,20 +597,27 @@ private fun SettingSwitchRow(
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
+                checkedThumbColor = c.onAccent,
                 checkedTrackColor = c.accent,
                 checkedBorderColor = Color.Transparent,
-                uncheckedThumbColor = if (c.isDark) Color(0xFFD1D5DB) else Color.White,
-                uncheckedTrackColor = if (c.isDark) Color(0xFF2B2F39) else Color(0xFFD8DCE3),
+                uncheckedThumbColor = c.switchThumbOff,
+                uncheckedTrackColor = c.switchTrackOff,
                 uncheckedBorderColor = Color.Transparent,
             ),
         )

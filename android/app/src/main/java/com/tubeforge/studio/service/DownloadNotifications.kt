@@ -135,7 +135,7 @@ object DownloadNotifications {
         ensureChannels(context)
         val notif = NotificationCompat.Builder(context, CHANNEL_COMPLETE)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Saved successfully")
+            .setContentTitle("Download complete")
             .setContentText(job.outputFilename ?: job.title)
             .setAutoCancel(true)
             .setContentIntent(openDownloadsIntent(context))

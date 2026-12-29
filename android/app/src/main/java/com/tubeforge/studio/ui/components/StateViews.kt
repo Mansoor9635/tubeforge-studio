@@ -168,7 +168,7 @@ fun OfflineBanner(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "Retry",
+            text = "Try again",
             style = MaterialTheme.typography.labelLarge,
             color = c.warning,
             modifier = Modifier
