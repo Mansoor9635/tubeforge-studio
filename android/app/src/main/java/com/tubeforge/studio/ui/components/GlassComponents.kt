@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -227,6 +228,7 @@ fun StudioTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = LocalStudioColors.current
+    val hasSubtitle = !subtitle.isNullOrBlank()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -236,8 +238,8 @@ fun StudioTopBar(
             .padding(
                 start = if (navigationIcon != null) StudioSpace.sm else StudioSpace.screen,
                 end = StudioSpace.sm,
-                top = if (subtitle != null) 6.dp else 2.dp,
-                bottom = if (subtitle != null) 6.dp else 2.dp,
+                top = if (hasSubtitle) StudioSpace.md else StudioSpace.sm,
+                bottom = StudioSpace.sm,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -245,16 +247,19 @@ fun StudioTopBar(
             navigationIcon()
         }
         if (showEmblem) {
-            AppEmblemMark(size = 30.dp)
-            Spacer(Modifier.width(10.dp))
+            AppEmblemMark(size = 38.dp)
+            Spacer(Modifier.width(StudioSpace.md))
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = if (hasSubtitle) Arrangement.spacedBy(3.dp) else Arrangement.Center,
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    lineHeight = if (hasSubtitle) 24.sp else 26.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
                 color = c.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -263,7 +268,10 @@ fun StudioTopBar(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        lineHeight = 16.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
                     color = c.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

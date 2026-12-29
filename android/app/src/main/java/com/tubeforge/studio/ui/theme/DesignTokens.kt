@@ -236,7 +236,7 @@ object StudioSpace {
     val xl = 28.dp
     val xxl = 36.dp
     val touchMin = 48.dp
-    val topBarHeight = 58.dp
+    val topBarHeight = 64.dp
     val tabBarHeight = 68.dp
     val tabBarInset = 14.dp
     val navClearance = 128.dp

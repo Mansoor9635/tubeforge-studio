@@ -179,7 +179,7 @@ fun HomeScreen(
                 .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
-                top = StudioSpace.md,
+                top = StudioSpace.sm,
                 bottom = StudioSpace.navClearance + 24.dp,
                 start = StudioSpace.screen,
                 end = StudioSpace.screen,

@@ -165,7 +165,7 @@ fun StatusSaverScreen(
                     .widthIn(max = StudioSpace.maxContentWidth)
                     .hazeSource(hazeState),
                 contentPadding = PaddingValues(
-                    top = StudioSpace.sm,
+                    top = StudioSpace.xs,
                     bottom = if (selecting) 112.dp else 44.dp,
                     start = StudioSpace.screen,
                     end = StudioSpace.screen,

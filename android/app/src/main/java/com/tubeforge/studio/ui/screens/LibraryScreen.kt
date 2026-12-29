@@ -350,7 +350,7 @@ fun LibraryScreen(
                     .widthIn(max = StudioSpace.maxContentWidth)
                     .hazeSource(hazeState),
                 contentPadding = PaddingValues(
-                    top = StudioSpace.sm,
+                    top = StudioSpace.xs,
                     bottom = if (selecting) StudioSpace.navClearance + 88.dp else StudioSpace.navClearance + 24.dp,
                     start = StudioSpace.screen,
                     end = StudioSpace.screen,
