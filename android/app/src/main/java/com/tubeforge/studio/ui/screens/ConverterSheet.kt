@@ -144,7 +144,7 @@ fun ConverterSheetOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = StudioSpace.base, vertical = StudioSpace.md),
+                        .padding(horizontal = StudioSpace.screen, vertical = StudioSpace.md),
                     verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {

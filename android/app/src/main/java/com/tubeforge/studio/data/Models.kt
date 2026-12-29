@@ -168,6 +168,20 @@ data class JobRecord(
         get() = status == "paused"
 }
 
+/** Pure helper returning an active or paused matching download job to prevent duplicate submissions. */
+fun findMatchingActiveJob(jobs: List<JobRecord>, req: MediaDownloadRequest): JobRecord? {
+    val target = req.url.trim()
+    return jobs.firstOrNull { job ->
+        (job.isActive || job.isPaused) &&
+            job.sourceUrl?.trim() == target &&
+            job.mode == req.mode &&
+            job.quality == req.quality &&
+            job.targetFormat == req.targetFormat &&
+            job.startTime == req.startTime &&
+            job.endTime == req.endTime
+    }
+}
+
 @Serializable
 data class ApiErrorDetail(
     val detail: String = "Request failed",

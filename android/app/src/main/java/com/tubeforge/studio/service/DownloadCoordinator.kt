@@ -8,6 +8,7 @@ import com.tubeforge.studio.data.LocalStorageStore
 import com.tubeforge.studio.data.MediaDownloadRequest
 import com.tubeforge.studio.data.MediaFileRecord
 import com.tubeforge.studio.data.MediaSourceInfo
+import com.tubeforge.studio.data.findMatchingActiveJob
 import com.tubeforge.studio.engine.AppUpdateManager
 import com.tubeforge.studio.engine.ErrorMapper
 import com.tubeforge.studio.engine.LocalTubeForgeEngine
@@ -67,6 +68,10 @@ class DownloadCoordinator(private val app: Application) {
     }
 
     fun activeJobs(): List<JobRecord> = _jobsFlow.value.filter { it.isActive }
+
+    /** Returns an active or paused matching job to prevent duplicate submissions. */
+    fun findActiveDuplicate(req: MediaDownloadRequest): JobRecord? =
+        findMatchingActiveJob(_jobsFlow.value, req)
 
     fun refreshFromStore() {
         _jobsFlow.value = store.listJobs()

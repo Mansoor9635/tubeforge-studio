@@ -137,9 +137,9 @@ fun StatusSaverScreen(
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
                 top = StudioSpace.topBarHeight + 56.dp,
-                bottom = StudioSpace.tabBarHeight + if (selecting) 116.dp else 52.dp,
-                start = StudioSpace.base,
-                end = StudioSpace.base,
+                bottom = StudioSpace.tabBarHeight + if (selecting) 124.dp else 64.dp,
+                start = StudioSpace.screen,
+                end = StudioSpace.screen,
             ),
             verticalArrangement = Arrangement.spacedBy(StudioSpace.md),
         ) {
@@ -186,8 +186,8 @@ fun StatusSaverScreen(
                     rows.isEmpty() -> item {
                         EmptyStateView(
                             icon = Icons.Rounded.PhotoLibrary,
-                            title = "No statuses yet",
-                            subtitle = "View a status in WhatsApp first, then pull or tap refresh.",
+                            title = "No statuses found",
+                            subtitle = "View a status inside ${if (state.waIsBusiness) "WhatsApp Business" else "WhatsApp"} first, then tap Refresh. Saved items appear in your Downloads folder.",
                             actionLabel = "Refresh",
                             onAction = onRefresh,
                         )
@@ -312,7 +312,7 @@ private fun FolderGuideCard(
             }
             Text("One-time folder access", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
             Text(
-                text = "Android asks you to confirm the status folder once so we can show statuses privately on your phone.",
+                text = "Because Android restricts access to other apps' folders, you need to confirm $appLabel's status folder once. Files stay private on your device.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textSecondary,
             )

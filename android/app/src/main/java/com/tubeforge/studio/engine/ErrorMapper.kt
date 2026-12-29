@@ -41,7 +41,7 @@ object ErrorMapper {
                 FriendlyError(
                     kind = FriendlyErrorKind.OFFLINE,
                     title = "You're offline",
-                    message = "Check your internet connection and try again.",
+                    message = "Check your connection and try again.",
                     actionLabel = "Retry",
                 )
 
@@ -72,7 +72,7 @@ object ErrorMapper {
                 "not a valid" in lower ->
                 FriendlyError(
                     kind = FriendlyErrorKind.INVALID_LINK,
-                    title = "Check that link",
+                    title = "This link doesn't look right",
                     message = "Copy the full share link from the app or browser and paste it again.",
                     actionLabel = "Paste again",
                 )
@@ -83,8 +83,8 @@ object ErrorMapper {
                 "site isn't supported" in lower ->
                 FriendlyError(
                     kind = FriendlyErrorKind.UNSUPPORTED_SITE,
-                    title = "Site not supported",
-                    message = "We couldn't find downloadable media at this link. Try YouTube, Instagram, Facebook, or another public video page.",
+                    title = "This link isn't supported",
+                    message = "Try a public YouTube, Instagram, Facebook, or direct media page link.",
                     actionLabel = "Done",
                 )
 
@@ -132,7 +132,7 @@ object ErrorMapper {
             else ->
                 FriendlyError(
                     kind = FriendlyErrorKind.FAILED,
-                    title = "Couldn't complete this",
+                    title = "Couldn't save this file",
                     message = cleanSummary(rawMessage),
                     actionLabel = "Retry",
                 )

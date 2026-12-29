@@ -1,5 +1,8 @@
 package com.tubeforge.studio
 
+import com.tubeforge.studio.data.JobRecord
+import com.tubeforge.studio.data.MediaDownloadRequest
+import com.tubeforge.studio.data.findMatchingActiveJob
 import com.tubeforge.studio.engine.ErrorMapper
 import com.tubeforge.studio.engine.FastChunkedDownloader
 import com.tubeforge.studio.engine.FriendlyErrorKind
@@ -84,6 +87,74 @@ class CoreLogicUnitTest {
         assertFalse(LocalValidators.isAllowedInstagramCdnUrl("http://scontent.cdninstagram.com/file.mp4"))
         assertFalse(LocalValidators.isAllowedInstagramCdnUrl("https://cdninstagram.com.evil.example/file.mp4"))
         assertFalse(LocalValidators.isAllowedFacebookCdnUrl("https://evil-fbcdn.net/file.mp4"))
+    }
+
+    @Test
+    fun extractUrlsHandlesMultipleLinksAndPunctuation() {
+        assertEquals(emptyList<String>(), LocalValidators.extractUrls(""))
+        assertEquals(emptyList<String>(), LocalValidators.extractUrls("Just some random notes with no link"))
+        assertEquals(
+            listOf("https://youtu.be/jNQXAC9IVRw"),
+            LocalValidators.extractUrls("Check this out: (https://youtu.be/jNQXAC9IVRw)!"),
+        )
+        assertEquals(
+            listOf(
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "https://www.instagram.com/reel/C8ReelCode99/",
+            ),
+            LocalValidators.extractUrls(
+                "First https://www.youtube.com/watch?v=dQw4w9WgXcQ, second https://www.instagram.com/reel/C8ReelCode99/. Repeat https://www.youtube.com/watch?v=dQw4w9WgXcQ;"
+            ),
+        )
+        assertEquals(
+            listOf("https://en.wikipedia.org/wiki/Video_(media)"),
+            LocalValidators.extractUrls("See https://en.wikipedia.org/wiki/Video_(media))."),
+        )
+    }
+
+    @Test
+    fun jobStateHelpersAndDuplicateDetection() {
+        val base = JobRecord(
+            jobId = "j1",
+            kind = "youtube_download",
+            status = "downloading",
+            title = "Clip",
+            stageLabel = "Downloading",
+            createdAt = "2026-01-01T00:00:00Z",
+            updatedAt = "2026-01-01T00:00:00Z",
+            targetFormat = "mp4",
+            sourceUrl = "https://youtu.be/jNQXAC9IVRw",
+            mode = "video",
+            quality = "1080",
+        )
+        val paused = base.copy(jobId = "j2", status = "paused")
+        val done = base.copy(jobId = "j3", status = "completed")
+        val failed = base.copy(jobId = "j4", status = "failed")
+        val cancelled = base.copy(jobId = "j5", status = "cancelled")
+
+        assertTrue(base.isActive)
+        assertFalse(base.isPaused)
+        assertFalse(base.isTerminal)
+        assertTrue(paused.isPaused)
+        assertFalse(paused.isActive)
+        assertTrue(done.isTerminal)
+        assertTrue(failed.isTerminal)
+        assertTrue(cancelled.isTerminal)
+
+        val sameReq = MediaDownloadRequest(
+            url = " https://youtu.be/jNQXAC9IVRw ",
+            mode = "video",
+            targetFormat = "mp4",
+            quality = "1080",
+        )
+        val diffQuality = sameReq.copy(quality = "720")
+        val diffTrim = sameReq.copy(startTime = "00:10")
+
+        assertEquals("j1", findMatchingActiveJob(listOf(done, failed, base), sameReq)?.jobId)
+        assertEquals("j2", findMatchingActiveJob(listOf(done, paused), sameReq)?.jobId)
+        assertNull(findMatchingActiveJob(listOf(done, failed, cancelled), sameReq))
+        assertNull(findMatchingActiveJob(listOf(base), diffQuality))
+        assertNull(findMatchingActiveJob(listOf(base), diffTrim))
     }
 
     @Test

@@ -370,9 +370,10 @@ private fun PreviewSheetBody(
                         ) {
                             qualityTiers.take(5).forEach { q ->
                                 val label = when (q) {
-                                    "best" -> "Best"
+                                    "best" -> "Best available"
                                     "2160" -> "4K"
                                     "1440" -> "2K"
+                                    "360" -> "360p"
                                     else -> "${q}p"
                                 }
                                 StudioChip(
@@ -385,8 +386,8 @@ private fun PreviewSheetBody(
                         state.estimatedDownloadBytes?.let { est ->
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "~${formatBytes(est)}",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "Est. ${formatBytes(est)}",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = c.textMuted,
                             )
                         }
@@ -494,11 +495,32 @@ private fun PreviewSheetBody(
                     }
                 }
 
+                // Destination & duplicate hint
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Saves to Downloads/${state.saveFolder}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted,
+                    )
+                    if (state.duplicateNoticeJobId != null) {
+                        Text(
+                            text = "Already queued",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.warning,
+                        )
+                    }
+                }
+
                 // Single clear primary action -> morphs into ring -> checkmark
                 val ctaLabel = when {
                     isImageOrCarousel && info.mediaType == "carousel" -> "Download · ${info.itemCount} items"
                     isImageOrCarousel -> "Download photo"
-                    state.downloadMode == "audio" -> "Download · ${state.downloadFormat.uppercase()}"
+                    state.downloadMode == "audio" -> "Download audio · ${state.downloadFormat.uppercase()}"
                     else -> {
                         val q = when (state.downloadQuality) {
                             "best" -> "Best"
@@ -519,7 +541,11 @@ private fun PreviewSheetBody(
 
                 if (btnPhase == DownloadButtonPhase.PROGRESS || btnPhase == DownloadButtonPhase.DONE) {
                     Text(
-                        text = if (btnPhase == DownloadButtonPhase.DONE) "Saved — view in Downloads" else "Continuing in background — view Downloads",
+                        text = when {
+                            btnPhase == DownloadButtonPhase.DONE -> "Saved successfully — view in Downloads"
+                            state.duplicateNoticeJobId != null -> "Already downloading — open Downloads"
+                            else -> "Download started — open Downloads"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = c.accent,
                         modifier = Modifier

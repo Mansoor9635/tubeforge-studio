@@ -86,7 +86,7 @@ fun EmptyStateView(
                 onClick = onAction,
                 shape = RoundedCornerShape(StudioRadius.md),
                 colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
-                modifier = Modifier.heightIn(min = 46.dp),
+                modifier = Modifier.heightIn(min = StudioSpace.touchMin),
             ) {
                 Text(actionLabel, fontWeight = FontWeight.SemiBold)
             }
@@ -131,11 +131,11 @@ fun FriendlyErrorCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.End)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = StudioSpace.touchMin)
                         .clip(RoundedCornerShape(StudioRadius.sm))
                         .background(c.surfaceSubtle)
                         .clickable(onClick = onAction)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = c.accent)
@@ -172,9 +172,10 @@ fun OfflineBanner(
             style = MaterialTheme.typography.labelLarge,
             color = c.warning,
             modifier = Modifier
+                .heightIn(min = 40.dp)
                 .clip(RoundedCornerShape(StudioRadius.xs))
                 .clickable(onClick = onRetry)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         )
     }
 }

@@ -85,8 +85,12 @@ class ShareSheetActivity : ComponentActivity() {
     private fun extractAndPreview(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-            val url = Regex("""https?://\S+""").find(text)?.value
+            val urls = com.tubeforge.studio.engine.LocalValidators.extractUrls(text)
+            val url = urls.firstOrNull()
             if (!url.isNullOrBlank()) {
+                if (urls.size > 1) {
+                    Toast.makeText(this, "Found ${urls.size} links. Previewing the first one.", Toast.LENGTH_SHORT).show()
+                }
                 viewModel.openPreviewForUrl(url)
             } else {
                 Toast.makeText(this, "No link found in shared text.", Toast.LENGTH_SHORT).show()

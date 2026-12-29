@@ -13,8 +13,8 @@ android {
         applicationId = "com.tubeforge.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "3.2.1"
+        versionCode = 12
+        versionName = "4.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")

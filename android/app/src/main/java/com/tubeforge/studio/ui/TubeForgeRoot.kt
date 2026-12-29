@@ -91,12 +91,17 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
         return
     }
 
-    // Predictive back handling across sheets & tabs
+    // Predictive back handling across sheets, details, selection & tabs
+    BackHandler(enabled = state.detailsJobId != null) { viewModel.closeJobDetails() }
+    BackHandler(enabled = state.detailsFileId != null) { viewModel.closeFileDetails() }
+    BackHandler(enabled = state.librarySelectedIds.isNotEmpty() && state.viewerTarget == null) { viewModel.clearLibrarySelection() }
     BackHandler(enabled = state.showPreviewSheet) { viewModel.dismissPreviewSheet() }
     BackHandler(enabled = state.showConverterSheet && !state.showPreviewSheet) { viewModel.closeConverterSheet() }
     BackHandler(
         enabled = !state.showPreviewSheet && !state.showConverterSheet &&
-            state.viewerTarget == null && state.waSelectedIds.isEmpty() && state.activeTab != AppTab.HOME,
+            state.detailsJobId == null && state.detailsFileId == null &&
+            state.viewerTarget == null && state.waSelectedIds.isEmpty() &&
+            state.librarySelectedIds.isEmpty() && state.activeTab != AppTab.HOME,
     ) { viewModel.selectTab(AppTab.HOME) }
 
     val activeJobsCount = state.jobs.count { it.isActive }
@@ -138,6 +143,8 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             onRetryNetwork = viewModel::refreshConnectivity,
                             onOpenRecent = viewModel::openInViewer,
                             onViewAllLibrary = { viewModel.selectTab(AppTab.LIBRARY) },
+                            onOpenDownloads = { viewModel.selectTab(AppTab.DOWNLOADS) },
+                            onOpenConverter = { viewModel.openConverterSheet(null) },
                             onOpenStatus = { viewModel.selectTab(AppTab.STATUS) },
                             onOpenUpdates = { viewModel.selectTab(AppTab.SETTINGS) },
                             fileResolver = { rec -> store.getFileFast(rec.fileId) },
@@ -146,11 +153,16 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                         AppTab.DOWNLOADS -> DownloadsScreen(
                             state = state,
                             hazeState = hazeState,
+                            onFilterChange = viewModel::setDownloadsFilter,
+                            onOpenDetails = { viewModel.openJobDetails(it.jobId) },
+                            onCloseDetails = viewModel::closeJobDetails,
+                            onPlayJob = viewModel::playJobOutput,
                             onPause = viewModel::pauseJob,
                             onResume = viewModel::resumeJob,
                             onRetry = viewModel::retryJob,
                             onCancel = viewModel::cancelJob,
                             onRemove = viewModel::deleteJob,
+                            onRemoveAndDeleteFile = viewModel::deleteJobAndFile,
                             onSave = viewModel::saveJobOutput,
                             onShare = viewModel::shareJobOutput,
                             onClearCompleted = viewModel::clearCompletedJobs,
@@ -182,6 +194,12 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             onQueryChange = viewModel::setLibraryQuery,
                             onFilterChange = viewModel::setLibraryFilter,
                             onSortChange = viewModel::setLibrarySort,
+                            onViewModeChange = viewModel::setLibraryViewMode,
+                            onToggleSelect = viewModel::toggleLibrarySelection,
+                            onClearSelection = viewModel::clearLibrarySelection,
+                            onDeleteSelected = viewModel::deleteSelectedLibraryFiles,
+                            onOpenDetails = { viewModel.openFileDetails(it.fileId) },
+                            onCloseDetails = viewModel::closeFileDetails,
                             onOpenConverter = viewModel::openConverterSheet,
                             onOpenItem = viewModel::openInViewer,
                             onSaveFile = viewModel::saveFile,
@@ -200,6 +218,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             onSaveFolderChange = viewModel::setSaveFolder,
                             onDefaultQualityChange = viewModel::setDefaultQuality,
                             onDefaultFormatChange = viewModel::setDefaultFormat,
+                            onDefaultPlaybackSpeedChange = viewModel::setDefaultPlaybackSpeed,
                             onRetryInit = viewModel::retryEngineInit,
                             onUpdateYtDlp = viewModel::updateYtDlpEngine,
                             onCheckAppUpdate = { viewModel.checkForAppUpdates(silent = false) },
@@ -211,8 +230,8 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                 }
             }
 
-            // Floating frosted liquid-glass bottom pill tab bar
-            if (state.viewerTarget == null) {
+            // Grounded bottom navigation bar (hidden behind viewer and modal detail sheets)
+            if (state.viewerTarget == null && state.detailsJobId == null && state.detailsFileId == null) {
                 LiquidTabBar(
                     tabs = navTabs,
                     selectedTab = state.activeTab,
@@ -293,6 +312,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
             state.viewerTarget?.let { target ->
                 MediaViewerScreen(
                     target = target,
+                    defaultPlaybackSpeed = state.defaultPlaybackSpeed,
                     onClose = viewModel::closeViewer,
                     onSave = {
                         when (target) {

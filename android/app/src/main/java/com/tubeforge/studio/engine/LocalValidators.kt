@@ -59,6 +59,32 @@ object LocalValidators {
         """^(?:(\d{1,3}):)?([0-5]?\d):([0-5]?\d(?:\.\d{1,3})?)$|^(\d+(?:\.\d{1,3})?)$"""
     )
 
+    private val URL_EXTRACT_REGEX = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Safely extracts unique HTTP/HTTPS links from arbitrary pasted or shared text,
+     * trimming trailing sentence punctuation while preserving balanced parentheses.
+     */
+    fun extractUrls(rawText: String): List<String> {
+        if (rawText.isBlank()) return emptyList()
+        val results = LinkedHashSet<String>()
+        for (match in URL_EXTRACT_REGEX.findAll(rawText)) {
+            var candidate = match.value.trim()
+            while (candidate.isNotEmpty()) {
+                val last = candidate.last()
+                val shouldTrim = last in charArrayOf('.', ',', ';', ':', '!', '?', '\'', '"', ']', '}') ||
+                    (last == ')' && candidate.count { it == ')' } > candidate.count { it == '(' })
+                if (shouldTrim) candidate = candidate.dropLast(1) else break
+            }
+            if (candidate.startsWith("http://", ignoreCase = true) ||
+                candidate.startsWith("https://", ignoreCase = true)
+            ) {
+                results.add(candidate)
+            }
+        }
+        return results.toList()
+    }
+
     private fun parseSafeUri(rawUrl: String): Pair<String, URI> {
         val url = rawUrl.trim()
         if (url.isEmpty() || url.any { it == '\n' || it == '\r' || it == '\u0000' || it == '\t' }) {

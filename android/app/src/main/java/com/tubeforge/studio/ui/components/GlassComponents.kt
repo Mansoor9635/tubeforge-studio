@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,17 +73,17 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 
 /**
- * Floating frosted & liquid glass container.
- * Strictly for floating layers (top bar, bottom tab bar, sheets, menus, mini progress).
- * Never stack glass on glass; use StudioCard inside floating sheets.
+ * Restrained translucent surface for floating layers (bottom sheets, action bars, overlays).
+ * Uses solid elevated surface on fallback/entry-level/reduced-transparency devices
+ * so scrolling stays crisp at 60/120Hz without unnecessary blur cost.
  */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(StudioRadius.pill),
-    blurRadius: Dp = 24.dp,
+    shape: Shape = RoundedCornerShape(StudioRadius.lg),
+    blurRadius: Dp = 18.dp,
     strong: Boolean = false,
-    shadowElevation: Dp = 12.dp,
+    shadowElevation: Dp = 8.dp,
     refractionRim: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -91,33 +92,25 @@ fun GlassSurface(
     val hazeState = LocalHazeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val perf = remember(context) { com.tubeforge.studio.engine.DevicePerformanceProfile.get(context) }
-    val useRealBlur = hazeState != null && (tier == GlassTier.FULL || tier == GlassTier.BLUR) && perf.glassBlurDp > 0f
-    val adaptiveBlur = if (perf.glassBlurDp > 0f) minOf(blurRadius, perf.glassBlurDp.dp) else 0.dp
+    val useRealBlur = hazeState != null && (tier == GlassTier.FULL || tier == GlassTier.BLUR) && perf.glassBlurDp > 0f && !strong
+    val adaptiveBlur = if (perf.glassBlurDp > 0f) minOf(blurRadius, perf.glassBlurDp.dp, 18.dp) else 0.dp
 
-    val rimBrush = remember(c.glassEdgeTop, c.glassEdgeBottom, refractionRim, tier) {
-        if (refractionRim && tier == GlassTier.FULL) {
-            Brush.linearGradient(
-                listOf(
-                    c.glassEdgeTop,
-                    c.accent.copy(alpha = 0.22f),
-                    c.glassEdgeBottom,
-                    c.glassEdgeTop.copy(alpha = 0.55f),
-                )
+    val borderBrush = remember(c.border, c.glassEdgeTop, c.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                if (c.isDark) c.glassEdgeTop else c.borderStrong,
+                c.border,
             )
-        } else {
-            Brush.verticalGradient(listOf(c.glassEdgeTop, c.glassEdgeBottom))
-        }
+        )
     }
 
-    val baseFill = if (useRealBlur) {
-        if (strong) c.glassTintStrong.copy(alpha = if (c.isDark) 0.84f else 0.88f) else c.glassTint
-    } else if (strong) {
-        c.surface
-    } else {
-        c.glassTintStrong
+    val baseFill = when {
+        useRealBlur -> c.glassTint
+        strong -> c.surface
+        else -> c.navContainer
     }
 
-    val blurredModifier = if (useRealBlur) {
+    val surfaceModifier = if (useRealBlur) {
         Modifier.hazeEffect(state = hazeState!!) {
             this.blurRadius = adaptiveBlur
             this.backgroundColor = c.canvas
@@ -130,14 +123,14 @@ fun GlassSurface(
     Box(
         modifier = modifier
             .shadow(
-                elevation = shadowElevation,
+                elevation = if (c.isDark) shadowElevation.coerceAtMost(8.dp) else shadowElevation.coerceAtMost(4.dp),
                 shape = shape,
                 ambientColor = c.shadowAmbient,
                 spotColor = c.shadowAmbient,
             )
             .clip(shape)
-            .then(blurredModifier)
-            .border(width = 1.dp, brush = rimBrush, shape = shape),
+            .then(surfaceModifier)
+            .border(width = 1.dp, brush = borderBrush, shape = shape),
     ) {
         content()
     }
@@ -207,66 +200,67 @@ fun StatusBadge(
     }
 }
 
-/** Clean floating frosted top bar sitting over scrollable content. */
+/** Clean grounded app top bar aligned with the 20dp grid and hairline divider. */
 @Composable
 fun StudioTopBar(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     showEmblem: Boolean = false,
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = LocalStudioColors.current
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0f to c.canvas,
-                    0.5f to c.canvas,
-                    0.82f to c.canvas.copy(alpha = 0.72f),
-                    1f to Color.Transparent,
-                )
-            ),
+            .background(c.canvas)
+            .statusBarsPadding(),
     ) {
-        GlassSurface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = StudioSpace.base, vertical = StudioSpace.sm),
-            shape = RoundedCornerShape(StudioRadius.lg),
-            blurRadius = 22.dp,
-            shadowElevation = 6.dp,
+                .heightIn(min = StudioSpace.topBarHeight)
+                .padding(
+                    start = if (navigationIcon != null) StudioSpace.sm else StudioSpace.screen,
+                    end = StudioSpace.sm,
+                    top = if (subtitle != null) 4.dp else 0.dp,
+                    bottom = if (subtitle != null) 4.dp else 0.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(StudioSpace.topBarHeight)
-                    .padding(horizontal = StudioSpace.sm),
-                verticalAlignment = Alignment.CenterVertically,
+            if (navigationIcon != null) {
+                navigationIcon()
+            }
+            if (showEmblem) {
+                AppEmblemMark(size = 30.dp)
+                Spacer(Modifier.width(10.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
             ) {
-                if (navigationIcon != null) {
-                    navigationIcon()
-                } else {
-                    Spacer(Modifier.width(StudioSpace.sm))
-                }
-                if (showEmblem) {
-                    AppEmblemMark(size = 28.dp)
-                    Spacer(Modifier.width(10.dp))
-                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     color = c.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() },
+                    modifier = Modifier.semantics { heading() },
                 )
-                actions()
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            actions()
         }
+        HorizontalDivider(color = c.border, thickness = 1.dp)
     }
 }
 
@@ -387,7 +381,7 @@ fun StudioChip(
                 this.selected = selected
                 this.role = Role.RadioButton
             }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

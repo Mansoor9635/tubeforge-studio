@@ -1,13 +1,16 @@
 package com.tubeforge.studio.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -21,19 +24,55 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tubeforge.studio.data.MediaFileRecord
+import com.tubeforge.studio.engine.DevicePerformanceProfile
 import com.tubeforge.studio.ui.theme.LocalStudioColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val videoFrameCache = object : LruCache<String, Bitmap>(48) {}
+private val videoFrameCache = object : LruCache<String, Bitmap>(64) {}
 private val AUDIO_EXTS_SET = setOf("mp3", "m4a", "wav", "flac", "ogg", "opus", "aac")
 private val IMAGE_EXTS_SET = setOf("jpg", "jpeg", "png", "webp", "gif")
 
-/** Renders a cached real thumbnail for local photos and video files (with clean audio/fallback icons). */
+/**
+ * Checks whether a decoded video frame is virtually black (e.g. fade-in intros).
+ * Samples a tiny 8x8 grid so it runs in <0.1ms.
+ */
+private fun isMostlyBlackFrame(bmp: Bitmap): Boolean {
+    val w = bmp.width
+    val h = bmp.height
+    if (w < 8 || h < 8) return false
+    var sumLuma = 0L
+    var count = 0
+    for (xi in 1..7) {
+        val x = (w * xi) / 8
+        for (yi in 1..7) {
+            val y = (h * yi) / 8
+            val px = bmp.getPixel(x, y)
+            val luma = (Color.red(px) * 30 + Color.green(px) * 59 + Color.blue(px) * 11) / 100
+            sumLuma += luma
+            count++
+        }
+    }
+    return count > 0 && (sumLuma / count) < 16L
+}
+
+private fun retrieveScaled(mmr: MediaMetadataRetriever, timeUs: Long, maxPx: Int): Bitmap? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxPx, maxPx)
+    } else {
+        mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+    }
+}
+
+/**
+ * Renders a cached real thumbnail for local photos and video files.
+ * For videos, automatically skips black intro fade-ins by sampling deeper into the clip.
+ */
 @Composable
 fun LocalMediaThumbnail(
     file: MediaFileRecord,
@@ -44,10 +83,11 @@ fun LocalMediaThumbnail(
     val ext = file.ext.lowercase()
     val isImage = ext in IMAGE_EXTS_SET
     val isAudio = ext in AUDIO_EXTS_SET
-    val isVideo = !isImage && !isAudio && ext != "zip"
+    val isZip = ext == "zip"
+    val isVideo = !isImage && !isAudio && !isZip
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val maxPx = remember(context) { com.tubeforge.studio.engine.DevicePerformanceProfile.get(context).thumbDecodePx }
+    val context = LocalContext.current
+    val maxPx = remember(context) { DevicePerformanceProfile.get(context).thumbDecodePx }
     var frame by remember(file.fileId) {
         mutableStateOf(if (isVideo) videoFrameCache.get(file.fileId) else null)
     }
@@ -59,19 +99,32 @@ fun LocalMediaThumbnail(
                     val mmr = MediaMetadataRetriever()
                     try {
                         mmr.setDataSource(diskFile.absolutePath)
-                        val bmp = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-                            mmr.getScaledFrameAtTime(
-                                1_000_000L,
-                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                                maxPx,
-                                maxPx,
-                            ) ?: mmr.frameAtTime
-                        } else {
-                            mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                                ?: mmr.frameAtTime
+                        val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        val candidatesUs = buildList {
+                            if (durMs > 12_000L) {
+                                add(3_000_000L)
+                                add(8_000_000L)
+                                add((durMs * 1000L) / 4L)
+                                add((durMs * 1000L) / 2L)
+                            } else if (durMs > 2_000L) {
+                                add((durMs * 1000L) / 3L)
+                                add(1_000_000L)
+                            } else {
+                                add(500_000L)
+                            }
                         }
-                        bmp?.let { videoFrameCache.put(file.fileId, it) }
-                        bmp
+                        var chosen: Bitmap? = null
+                        for (tUs in candidatesUs) {
+                            val bmp = retrieveScaled(mmr, tUs, maxPx) ?: continue
+                            if (chosen == null) chosen = bmp
+                            if (!isMostlyBlackFrame(bmp)) {
+                                chosen = bmp
+                                break
+                            }
+                        }
+                        val finalBmp = chosen ?: mmr.frameAtTime
+                        finalBmp?.let { videoFrameCache.put(file.fileId, it) }
+                        finalBmp
                     } finally {
                         mmr.release()
                     }
@@ -98,6 +151,12 @@ fun LocalMediaThumbnail(
             isAudio -> Icon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
+                tint = c.accent,
+                modifier = Modifier.size(22.dp),
+            )
+            isZip -> Icon(
+                imageVector = Icons.Rounded.FolderZip,
+                contentDescription = null,
                 tint = c.textSecondary,
                 modifier = Modifier.size(22.dp),
             )
@@ -105,7 +164,7 @@ fun LocalMediaThumbnail(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = null,
                 tint = c.textSecondary,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
     }
