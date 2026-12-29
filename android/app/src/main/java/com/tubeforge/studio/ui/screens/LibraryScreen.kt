@@ -221,8 +221,8 @@ fun LibraryScreen(
                         if (renameText.isNotBlank()) onRenameFile(target.fileId, renameText.trim())
                         renameTarget = null
                     },
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                    shape = RoundedCornerShape(StudioRadius.button),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                 ) { Text("Save") }
             },
             dismissButton = {
@@ -278,8 +278,8 @@ fun LibraryScreen(
                         deleteSelectedConfirm = false
                         onDeleteSelected()
                     },
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = Color.White),
+                    shape = RoundedCornerShape(StudioRadius.button),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = c.onAccent),
                 ) { Text("Delete all") }
             },
             dismissButton = {
@@ -295,8 +295,8 @@ fun LibraryScreen(
                 .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 56.dp,
-                bottom = StudioSpace.tabBarHeight + if (selecting) 112.dp else 64.dp,
+                top = StudioSpace.topBarHeight + 58.dp,
+                bottom = if (selecting) StudioSpace.navClearance + 88.dp else StudioSpace.navClearance + 24.dp,
                 start = StudioSpace.screen,
                 end = StudioSpace.screen,
             ),
@@ -528,7 +528,7 @@ fun LibraryScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = StudioSpace.tabBarHeight + 16.dp, start = StudioSpace.screen, end = StudioSpace.screen),
+                .padding(bottom = StudioSpace.navClearance, start = StudioSpace.screen, end = StudioSpace.screen),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
@@ -660,7 +660,7 @@ private fun LibraryItemRow(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(13.dp))
                             }
                         }
                     }
@@ -790,7 +790,7 @@ private fun LibraryGridTile(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (selected) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(15.dp))
                         }
                     }
                 }

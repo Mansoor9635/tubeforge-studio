@@ -249,9 +249,9 @@ fun ConverterSheetOverlay(
         Button(
             onClick = onConvert,
             enabled = state.selectedFileId != null,
-            shape = RoundedCornerShape(StudioRadius.input),
+            shape = RoundedCornerShape(StudioRadius.button),
             colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text("Convert media · ${state.convertFormat.uppercase()}", fontWeight = FontWeight.SemiBold)
         }

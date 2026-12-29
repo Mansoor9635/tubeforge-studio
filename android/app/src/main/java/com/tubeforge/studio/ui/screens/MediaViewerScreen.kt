@@ -509,7 +509,7 @@ private fun AudioPlayerBody(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color.White,
+                                tint = c.onAccent,
                                 modifier = Modifier.size(34.dp),
                             )
                         }
@@ -681,7 +681,7 @@ private fun PlaybackErrorPanel(errorText: String, onRetry: () -> Unit) {
             Button(
                 onClick = onRetry,
                 shape = RoundedCornerShape(StudioRadius.sm),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
             ) { Text("Try again") }
         }
     }

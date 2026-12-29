@@ -85,7 +85,7 @@ fun EmptyStateView(
             Button(
                 onClick = onAction,
                 shape = RoundedCornerShape(StudioRadius.md),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                 modifier = Modifier.heightIn(min = StudioSpace.touchMin),
             ) {
                 Text(actionLabel, fontWeight = FontWeight.SemiBold)

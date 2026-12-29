@@ -130,8 +130,8 @@ fun DownloadsScreen(
                 .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 56.dp,
-                bottom = StudioSpace.tabBarHeight + 64.dp,
+                top = StudioSpace.topBarHeight + 58.dp,
+                bottom = StudioSpace.navClearance + 24.dp,
                 start = StudioSpace.screen,
                 end = StudioSpace.screen,
             ),
@@ -496,8 +496,8 @@ private fun DownloadDetailsSheet(
                         confirmDeleteFile = false
                         onDeleteFile()
                     },
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = Color.White),
+                    shape = RoundedCornerShape(StudioRadius.button),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = c.onAccent),
                 ) { Text("Delete file") }
             },
             dismissButton = {

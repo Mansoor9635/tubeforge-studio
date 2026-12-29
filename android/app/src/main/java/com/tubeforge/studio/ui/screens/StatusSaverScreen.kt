@@ -284,7 +284,7 @@ fun StatusSaverScreen(
                     Button(
                         onClick = onSaveSelected,
                         shape = RoundedCornerShape(StudioRadius.pill),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -332,9 +332,9 @@ private fun FolderGuideCard(
             Spacer(Modifier.height(4.dp))
             Button(
                 onClick = onChooseFolder,
-                shape = RoundedCornerShape(StudioRadius.md),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(StudioRadius.button),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text("Choose folder", fontWeight = FontWeight.SemiBold)
             }
@@ -453,7 +453,7 @@ private fun StatusThumbTile(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(16.dp))
                     }
                 }
             }

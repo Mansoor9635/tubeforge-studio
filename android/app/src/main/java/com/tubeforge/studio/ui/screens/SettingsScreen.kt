@@ -71,6 +71,7 @@ import com.tubeforge.studio.ui.components.StudioCard
 import com.tubeforge.studio.ui.components.StudioChip
 import com.tubeforge.studio.ui.components.StudioSegmentedControl
 import com.tubeforge.studio.ui.components.StudioTopBar
+import com.tubeforge.studio.ui.components.TintedIconBox
 import com.tubeforge.studio.ui.theme.LocalReducedMotion
 import com.tubeforge.studio.ui.theme.LocalStudioColors
 import com.tubeforge.studio.ui.theme.StudioRadius
@@ -186,8 +187,8 @@ fun SettingsScreen(
                 .widthIn(max = StudioSpace.maxContentWidth)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(
-                top = StudioSpace.topBarHeight + 56.dp,
-                bottom = StudioSpace.tabBarHeight + 64.dp,
+                top = StudioSpace.topBarHeight + 58.dp,
+                bottom = StudioSpace.navClearance + 24.dp,
                 start = StudioSpace.screen,
                 end = StudioSpace.screen,
             ),
@@ -210,6 +211,8 @@ fun SettingsScreen(
                             HorizontalDivider(color = c.border)
                             SettingSwitchRow(
                                 icon = Icons.Rounded.Palette,
+                                iconTint = c.catConvert,
+                                iconBg = c.catConvertBg,
                                 title = "Reduce transparency",
                                 subtitle = "Use solid surfaces on sheets and floating bars.",
                                 checked = state.reduceTransparency,
@@ -246,6 +249,8 @@ fun SettingsScreen(
                         ) {
                             SettingRow(
                                 icon = Icons.Rounded.FolderOpen,
+                                iconTint = c.catDownload,
+                                iconBg = c.catDownloadBg,
                                 title = "Save location",
                                 value = "Downloads/${state.saveFolder}",
                                 actionLabel = "Change",
@@ -254,6 +259,8 @@ fun SettingsScreen(
                             HorizontalDivider(color = c.border)
                             SettingSwitchRow(
                                 icon = Icons.Rounded.Wifi,
+                                iconTint = c.catDownload,
+                                iconBg = c.catDownloadBg,
                                 title = "Wi-Fi only",
                                 subtitle = "Require Wi-Fi before starting new downloads.",
                                 checked = state.wifiOnly,
@@ -365,6 +372,8 @@ fun SettingsScreen(
                         ) {
                             SettingRow(
                                 icon = Icons.Rounded.Notifications,
+                                iconTint = c.catStatus,
+                                iconBg = c.catStatusBg,
                                 title = "Download notifications",
                                 value = if (notifEnabled) "Allowed for progress and completion alerts" else "Off — open Android settings to enable alerts",
                                 actionLabel = "Manage",
@@ -555,6 +564,8 @@ private fun SettingRow(
     value: String,
     actionLabel: String,
     onClick: () -> Unit,
+    iconTint: Color = LocalStudioColors.current.textSecondary,
+    iconBg: Color = LocalStudioColors.current.surfaceSecondary,
 ) {
     val c = LocalStudioColors.current
     Row(
@@ -568,16 +579,16 @@ private fun SettingRow(
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+            TintedIconBox(icon = icon, tint = iconTint, containerColor = iconBg, boxSize = 40.dp, iconSize = 19.dp)
             Column {
                 Text(title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 Text(value, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
         }
         Spacer(Modifier.width(12.dp))
-        Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = c.accent)
+        Text(actionLabel, style = MaterialTheme.typography.labelMedium, color = c.accent)
     }
 }
 
@@ -588,6 +599,8 @@ private fun SettingSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    iconTint: Color = LocalStudioColors.current.textSecondary,
+    iconBg: Color = LocalStudioColors.current.surfaceSecondary,
 ) {
     val c = LocalStudioColors.current
     Row(
@@ -600,9 +613,9 @@ private fun SettingSwitchRow(
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+            TintedIconBox(icon = icon, tint = iconTint, containerColor = iconBg, boxSize = 40.dp, iconSize = 19.dp)
             Column {
                 Text(title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)

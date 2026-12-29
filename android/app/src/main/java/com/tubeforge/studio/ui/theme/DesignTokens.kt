@@ -55,8 +55,8 @@ fun rememberReducedMotion(): Boolean {
 }
 
 /**
- * Single source of truth for all TubeForge colors.
- * Individual screens must never hardcode hex Color(0x...) values.
+ * Single source of truth for TubeForge's A2Z Studio-inspired visual language.
+ * Neutral charcoal surfaces, soft periwinkle-blue accent, muted semantic icon tints.
  */
 @Immutable
 data class StudioColors(
@@ -65,6 +65,7 @@ data class StudioColors(
     val backgroundElevated: Color,
     val surface: Color,
     val surfaceSecondary: Color,
+    val inputBg: Color,
     val surfaceElevated: Color,
     val surfaceSubtle: Color,
     val border: Color,
@@ -77,6 +78,15 @@ data class StudioColors(
     val accentSoft: Color,
     val info: Color,
     val onAccent: Color,
+    // Muted category icon containers (A2Z Studio style)
+    val catDownload: Color,
+    val catDownloadBg: Color,
+    val catConvert: Color,
+    val catConvertBg: Color,
+    val catStatus: Color,
+    val catStatusBg: Color,
+    val catLibrary: Color,
+    val catLibraryBg: Color,
     val glassTint: Color,
     val glassTintStrong: Color,
     val glassEdgeTop: Color,
@@ -109,29 +119,38 @@ data class StudioColors(
 
 val DarkStudioColors = StudioColors(
     isDark = true,
-    canvas = Color(0xFF101216),
-    backgroundElevated = Color(0xFF15181E),
-    surface = Color(0xFF191D24),
-    surfaceSecondary = Color(0xFF20252D),
-    surfaceElevated = Color(0xFF242B35),
-    surfaceSubtle = Color(0xFF20252D),
-    border = Color(0xFF2B3039),
-    borderStrong = Color(0xFF3A4350),
-    textPrimary = Color(0xFFF5F7FC),
-    textSecondary = Color(0xFFA1A7B3),
-    textMuted = Color(0xFF858D9B),
-    accent = Color(0xFF4385EF),
-    accentPressed = Color(0xFF3474DC),
-    accentSoft = Color(0xFF182C4D),
-    info = Color(0xFF65A2F5),
-    onAccent = Color.White,
-    glassTint = Color(0xEB191D24),
-    glassTintStrong = Color(0xFA191D24),
-    glassEdgeTop = Color(0x1EFFFFFF),
+    canvas = Color(0xFF101114),
+    backgroundElevated = Color(0xFF15171C),
+    surface = Color(0xFF15171C),
+    surfaceSecondary = Color(0xFF1A1E26),
+    inputBg = Color(0xFF202532),
+    surfaceElevated = Color(0xFF1C2029),
+    surfaceSubtle = Color(0xFF1A1E26),
+    border = Color(0xFF292D36),
+    borderStrong = Color(0xFF353B48),
+    textPrimary = Color(0xFFF3F4F8),
+    textSecondary = Color(0xFFA1A5B2),
+    textMuted = Color(0xFF828896),
+    accent = Color(0xFFB1C5FF),
+    accentPressed = Color(0xFF9DB5F4),
+    accentSoft = Color(0xFF303C55),
+    info = Color(0xFFAABEFF),
+    onAccent = Color(0xFF14264A),
+    catDownload = Color(0xFFB1C5FF),
+    catDownloadBg = Color(0xFF1E2A42),
+    catConvert = Color(0xFFC5B6F5),
+    catConvertBg = Color(0xFF28223C),
+    catStatus = Color(0xFF6DD5B8),
+    catStatusBg = Color(0xFF18302B),
+    catLibrary = Color(0xFFD0D987),
+    catLibraryBg = Color(0xFF2B2F1D),
+    glassTint = Color(0xEB15171C),
+    glassTintStrong = Color(0xFA15171C),
+    glassEdgeTop = Color(0x1CFFFFFF),
     glassEdgeBottom = Color(0x0AFFFFFF),
-    glassLens = Color(0xFF242B35),
-    navContainer = Color(0xFF15181E),
-    scrim = Color(0xB308090C),
+    glassLens = Color(0xFF303C55),
+    navContainer = Color(0xFF191D26),
+    scrim = Color(0xB808090C),
     shadowAmbient = Color(0x47000000),
     mediaCanvas = Color(0xFF07080A),
     mediaScrimTop = Color(0xD807080A),
@@ -139,42 +158,51 @@ val DarkStudioColors = StudioColors(
     mediaChipBg = Color(0xBA0B0D12),
     mediaSelectBg = Color(0x940B0D12),
     switchThumbOff = Color(0xFFD1D5DB),
-    switchTrackOff = Color(0xFF2B3039),
-    success = Color(0xFF35C58A),
-    successSoft = Color(0x2135C58A),
-    warning = Color(0xFFF5B642),
-    warningSoft = Color(0x21F5B642),
-    danger = Color(0xFFF26B75),
-    dangerSoft = Color(0x21F26B75),
-    youtube = Color(0xFFFF4557),
-    instagram = Color(0xFFE4407A),
-    facebook = Color(0xFF4C8DF6),
-    whatsapp = Color(0xFF35C58A),
+    switchTrackOff = Color(0xFF292D36),
+    success = Color(0xFF6DD5B8),
+    successSoft = Color(0x216DD5B8),
+    warning = Color(0xFFD9D987),
+    warningSoft = Color(0x21D9D987),
+    danger = Color(0xFFF18496),
+    dangerSoft = Color(0x21F18496),
+    youtube = Color(0xFFF18496),
+    instagram = Color(0xFFE5A1BF),
+    facebook = Color(0xFFAABEFF),
+    whatsapp = Color(0xFF6DD5B8),
 )
 
 val LightStudioColors = StudioColors(
     isDark = false,
-    canvas = Color(0xFFF3F5F9),
+    canvas = Color(0xFFF4F5F9),
     backgroundElevated = Color(0xFFFAFBFD),
     surface = Color(0xFFFFFFFF),
-    surfaceSecondary = Color(0xFFECEFF5),
+    surfaceSecondary = Color(0xFFECEFF6),
+    inputBg = Color(0xFFE8ECF5),
     surfaceElevated = Color(0xFFFFFFFF),
-    surfaceSubtle = Color(0xFFE8ECF3),
-    border = Color(0xFFDDE2EB),
-    borderStrong = Color(0xFFC5CCD9),
-    textPrimary = Color(0xFF12161E),
-    textSecondary = Color(0xFF4E5665),
-    textMuted = Color(0xFF646D7E),
-    accent = Color(0xFF2563EB),
-    accentPressed = Color(0xFF1D4ED8),
-    accentSoft = Color(0xFFE7EFFD),
-    info = Color(0xFF2563EB),
+    surfaceSubtle = Color(0xFFECEFF6),
+    border = Color(0xFFDFE3EC),
+    borderStrong = Color(0xFFC8CEDC),
+    textPrimary = Color(0xFF141720),
+    textSecondary = Color(0xFF525868),
+    textMuted = Color(0xFF687082),
+    accent = Color(0xFF3E5BA9),
+    accentPressed = Color(0xFF324A8B),
+    accentSoft = Color(0xFFE4EAFE),
+    info = Color(0xFF4763AD),
     onAccent = Color.White,
+    catDownload = Color(0xFF3E5BA9),
+    catDownloadBg = Color(0xFFE4EAFE),
+    catConvert = Color(0xFF5E479E),
+    catConvertBg = Color(0xFFECE7FC),
+    catStatus = Color(0xFF1D7B61),
+    catStatusBg = Color(0xFFDFF4ED),
+    catLibrary = Color(0xFF5D6C1E),
+    catLibraryBg = Color(0xFFEDF2DA),
     glassTint = Color(0xECFFFFFF),
     glassTintStrong = Color(0xFAFFFFFF),
     glassEdgeTop = Color(0xCCFFFFFF),
     glassEdgeBottom = Color(0x14000000),
-    glassLens = Color(0xFFE7EFFD),
+    glassLens = Color(0xFFE4EAFE),
     navContainer = Color(0xFFFFFFFF),
     scrim = Color(0x700B0D12),
     shadowAmbient = Color(0x14000000),
@@ -184,20 +212,20 @@ val LightStudioColors = StudioColors(
     mediaChipBg = Color(0xBA0B0D12),
     mediaSelectBg = Color(0x940B0D12),
     switchThumbOff = Color.White,
-    switchTrackOff = Color(0xFFD2D8E2),
-    success = Color(0xFF15803D),
-    successSoft = Color(0xFFE6F6EC),
-    warning = Color(0xFFB45309),
-    warningSoft = Color(0xFFFEF3DC),
-    danger = Color(0xFFDC2626),
-    dangerSoft = Color(0xFFFDECEC),
-    youtube = Color(0xFFE60023),
-    instagram = Color(0xFFC13584),
-    facebook = Color(0xFF1877F2),
-    whatsapp = Color(0xFF15803D),
+    switchTrackOff = Color(0xFFD0D5E0),
+    success = Color(0xFF1D7B61),
+    successSoft = Color(0xFFDFF4ED),
+    warning = Color(0xFF7B6D16),
+    warningSoft = Color(0xFFF6F2D6),
+    danger = Color(0xFFB93A52),
+    dangerSoft = Color(0xFFFBE6EA),
+    youtube = Color(0xFFB93A52),
+    instagram = Color(0xFF9E3B6E),
+    facebook = Color(0xFF3E5BA9),
+    whatsapp = Color(0xFF1D7B61),
 )
 
-/** Consistent 4dp-grid spacing scale with responsive max content width */
+/** Generous spacing scale matching the calm A2Z Studio layout rhythm */
 object StudioSpace {
     val xs = 4.dp
     val sm = 8.dp
@@ -205,33 +233,36 @@ object StudioSpace {
     val base = 16.dp
     val screen = 20.dp
     val lg = 20.dp
-    val xl = 24.dp
-    val xxl = 32.dp
+    val xl = 28.dp
+    val xxl = 36.dp
     val touchMin = 48.dp
-    val topBarHeight = 56.dp
+    val topBarHeight = 58.dp
     val tabBarHeight = 68.dp
-    val tabBarInset = 0.dp
+    val tabBarInset = 14.dp
+    val navClearance = 128.dp
     val maxContentWidth = 680.dp
 }
 
-/** Semantic shape hierarchy communicating component function */
+/** Rounded rectangular shape language inspired by A2Z Studio */
 object StudioRadius {
     val xs = 8.dp
     val sm = 12.dp
-    val input = 16.dp
-    val md = 18.dp
-    val lg = 22.dp
+    val iconBox = 14.dp
+    val button = 18.dp
+    val input = 20.dp
+    val md = 22.dp
+    val lg = 26.dp
     val sheet = 26.dp
-    val pill = 26.dp
+    val pill = 34.dp
 }
 
-/** Restrained, physically plausible motion timings */
+/** Calm, restrained motion timings */
 object StudioMotion {
-    const val pressMs = 110
-    const val fastMs = 150
-    const val standardMs = 210
-    const val sheetMs = 260
-    const val successMs = 360
+    const val pressMs = 120
+    const val fastMs = 160
+    const val standardMs = 200
+    const val sheetMs = 250
+    const val successMs = 320
 
     fun <T> sheetSpring() = tween<T>(
         durationMillis = sheetMs,
@@ -250,7 +281,7 @@ object StudioMotion {
 
     fun <T> tabLensSpring() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 460f,
+        stiffness = 440f,
     )
 
     fun <T> morphSpring() = tween<T>(

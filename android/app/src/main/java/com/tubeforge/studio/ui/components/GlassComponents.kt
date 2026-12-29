@@ -297,8 +297,34 @@ fun AppEmblemMark(
         Icon(
             imageVector = Icons.Rounded.PlayArrow,
             contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(size * 0.65f),
+            tint = c.onAccent,
+            modifier = Modifier.size(size * 0.62f),
+        )
+    }
+}
+
+/** Reusable 44-52dp tinted rounded-square icon badge (A2Z Studio signature motif). */
+@Composable
+fun TintedIconBox(
+    icon: ImageVector,
+    tint: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+    boxSize: Dp = 46.dp,
+    iconSize: Dp = 22.dp,
+) {
+    Box(
+        modifier = modifier
+            .size(boxSize)
+            .clip(RoundedCornerShape(StudioRadius.iconBox))
+            .background(containerColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
         )
     }
 }

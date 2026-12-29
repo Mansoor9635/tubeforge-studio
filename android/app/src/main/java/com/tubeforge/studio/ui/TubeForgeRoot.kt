@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -32,7 +35,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,6 +45,7 @@ import com.tubeforge.studio.TubeForgeApp
 import com.tubeforge.studio.engine.FriendlyErrorKind
 import com.tubeforge.studio.ui.components.LiquidTabBar
 import com.tubeforge.studio.ui.components.NavTabSpec
+import com.tubeforge.studio.ui.components.StudioBottomSheetOverlay
 import com.tubeforge.studio.ui.screens.ConverterSheetOverlay
 import com.tubeforge.studio.ui.screens.DownloadsScreen
 import com.tubeforge.studio.ui.screens.HomeScreen
@@ -48,6 +54,7 @@ import com.tubeforge.studio.ui.screens.MediaViewerScreen
 import com.tubeforge.studio.ui.screens.PreviewSheetOverlay
 import com.tubeforge.studio.ui.screens.SettingsScreen
 import com.tubeforge.studio.ui.screens.StatusSaverScreen
+import com.tubeforge.studio.ui.screens.ToolSheetRow
 import com.tubeforge.studio.ui.theme.LocalHazeState
 import com.tubeforge.studio.ui.theme.LocalReducedMotion
 import com.tubeforge.studio.ui.theme.LocalStudioColors
@@ -64,6 +71,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
     val hazeState = remember { HazeState() }
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as TubeForgeApp
     val store = app.coordinator.store
+    var showAllTools by remember { mutableStateOf(false) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -82,6 +90,7 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
     }
 
     // Predictive back handling across sheets, details, selection & tabs
+    BackHandler(enabled = showAllTools) { showAllTools = false }
     BackHandler(enabled = state.detailsJobId != null) { viewModel.closeJobDetails() }
     BackHandler(enabled = state.detailsFileId != null) { viewModel.closeFileDetails() }
     BackHandler(enabled = state.librarySelectedIds.isNotEmpty() && state.viewerTarget == null) { viewModel.clearLibrarySelection() }
@@ -136,6 +145,11 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                             onOpenConverter = { viewModel.openConverterSheet(null) },
                             onOpenStatus = { viewModel.selectTab(AppTab.STATUS) },
                             onOpenUpdates = { viewModel.selectTab(AppTab.SETTINGS) },
+                            onOpenAllTools = { showAllTools = true },
+                            onToggleTheme = {
+                                val next = if (c.isDark) "light" else "dark"
+                                viewModel.setThemeMode(next)
+                            },
                             fileResolver = { rec -> store.getFileFast(rec.fileId) },
                         )
 
@@ -220,10 +234,13 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                 }
             }
 
-            // Grounded 4-tab bottom navigation bar (hidden in focused/immersive views)
+            // Floating pill bottom navigation bar (hidden in focused/immersive views & modal sheets)
             if (state.viewerTarget == null &&
                 state.detailsJobId == null &&
                 state.detailsFileId == null &&
+                !showAllTools &&
+                !state.showPreviewSheet &&
+                !state.showConverterSheet &&
                 state.activeTab != AppTab.STATUS
             ) {
                 LiquidTabBar(
@@ -241,13 +258,49 @@ fun TubeForgeRoot(viewModel: TubeForgeViewModel) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = StudioSpace.tabBarHeight + 24.dp, start = 16.dp, end = 16.dp),
+                    .padding(bottom = StudioSpace.navClearance, start = 16.dp, end = 16.dp),
             ) { data ->
                 Snackbar(
                     snackbarData = data,
                     containerColor = c.surfaceElevated,
                     contentColor = c.textPrimary,
                 )
+            }
+
+            // Real "All tools" sheet hoisted above floating bottom navigation bar
+            StudioBottomSheetOverlay(
+                visible = showAllTools,
+                onDismiss = { showAllTools = false },
+                title = "All tools",
+                closeContentDescription = "Close tools",
+            ) {
+                ToolSheetRow(Icons.Rounded.Download, "Downloads", "Track active and completed files", c.catDownload, c.catDownloadBg) {
+                    showAllTools = false
+                    viewModel.selectTab(AppTab.DOWNLOADS)
+                }
+                ToolSheetRow(Icons.Rounded.Transform, "Convert media", "Change video or audio formats", c.catConvert, c.catConvertBg) {
+                    showAllTools = false
+                    viewModel.openConverterSheet(null)
+                }
+                ToolSheetRow(Icons.Rounded.ChatBubbleOutline, "WhatsApp Status", "View and save available statuses", c.catStatus, c.catStatusBg) {
+                    showAllTools = false
+                    viewModel.selectTab(AppTab.STATUS)
+                }
+                ToolSheetRow(Icons.Rounded.Folder, "My Library", "Search, organize, and play saved media", c.catLibrary, c.catLibraryBg) {
+                    showAllTools = false
+                    viewModel.selectTab(AppTab.LIBRARY)
+                }
+                val upd = state.availableAppUpdate
+                ToolSheetRow(
+                    Icons.Rounded.SystemUpdate,
+                    if (upd != null) "Update available · v${upd.latestVersion}" else "App updates & engine",
+                    "Manage TubeForge version and download engine",
+                    c.accent,
+                    c.accentSoft,
+                ) {
+                    showAllTools = false
+                    viewModel.selectTab(AppTab.SETTINGS)
+                }
             }
 
             // Preview bottom sheet (expands over frosted Home)

@@ -146,7 +146,7 @@ fun MorphDownloadButton(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (enabled) Color.White else c.textMuted,
+                        color = if (enabled) c.onAccent else c.textMuted,
                         maxLines = 1,
                     )
 
@@ -169,8 +169,8 @@ fun MorphDownloadButton(
 
                     DownloadButtonPhase.DONE -> Icon(
                         imageVector = Icons.Rounded.Check,
-                        contentDescription = "Saved",
-                        tint = Color.White,
+                        contentDescription = "Download complete",
+                        tint = c.onAccent,
                         modifier = Modifier.size(26.dp),
                     )
                 }

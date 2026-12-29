@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -26,40 +25,44 @@ val LocalGlassTier = staticCompositionLocalOf { GlassTier.FALLBACK }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 
+/**
+ * Large, airy, confident typographic scale inspired by A2Z Studio.
+ * Leaves color unspecified so LocalContentColor (including onAccent) applies cleanly everywhere.
+ */
 private fun buildTypography() = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.5).sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.6).sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.3).sp,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
         letterSpacing = (-0.25).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.15).sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
         letterSpacing = (-0.1).sp,
     ),
     bodyLarge = TextStyle(
@@ -71,32 +74,32 @@ private fun buildTypography() = Typography(
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
+        fontSize = 14.5.sp,
         lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 16.sp,
+        lineHeight = 20.sp,
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.5.sp,
-        lineHeight = 16.sp,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
         fontFeatureSettings = "tnum",
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp,
         lineHeight = 16.sp,
         fontFeatureSettings = "tnum",
     ),
@@ -109,8 +112,8 @@ fun studioTextFieldColors(): TextFieldColors {
         focusedTextColor = c.textPrimary,
         unfocusedTextColor = c.textPrimary,
         disabledTextColor = c.textMuted,
-        focusedContainerColor = c.surfaceSecondary,
-        unfocusedContainerColor = c.surfaceSecondary,
+        focusedContainerColor = c.inputBg,
+        unfocusedContainerColor = c.inputBg,
         disabledContainerColor = c.surfaceSubtle,
         focusedBorderColor = c.accent,
         unfocusedBorderColor = c.border,
@@ -153,11 +156,11 @@ fun TubeForgeTheme(
     val scheme = if (useDark) {
         darkColorScheme(
             primary = colors.accent,
-            onPrimary = Color.White,
+            onPrimary = colors.onAccent,
             primaryContainer = colors.accentSoft,
             onPrimaryContainer = colors.accent,
             secondary = colors.accent,
-            onSecondary = Color.White,
+            onSecondary = colors.onAccent,
             background = colors.canvas,
             onBackground = colors.textPrimary,
             surface = colors.surface,
@@ -167,16 +170,16 @@ fun TubeForgeTheme(
             outline = colors.border,
             outlineVariant = colors.border,
             error = colors.danger,
-            onError = Color.White,
+            onError = colors.onAccent,
         )
     } else {
         lightColorScheme(
             primary = colors.accent,
-            onPrimary = Color.White,
+            onPrimary = colors.onAccent,
             primaryContainer = colors.accentSoft,
             onPrimaryContainer = colors.accent,
             secondary = colors.accent,
-            onSecondary = Color.White,
+            onSecondary = colors.onAccent,
             background = colors.canvas,
             onBackground = colors.textPrimary,
             surface = colors.surface,
@@ -186,7 +189,7 @@ fun TubeForgeTheme(
             outline = colors.border,
             outlineVariant = colors.border,
             error = colors.danger,
-            onError = Color.White,
+            onError = colors.onAccent,
         )
     }
 
